@@ -14,6 +14,8 @@ function el(tag, props = {}, ...kids) {
   return e;
 }
 
+const nodes = (list) => list.flat(Infinity).filter((x) => x != null && x !== false);
+
 async function api(path, { method = 'GET', body } = {}) {
   const init = { method, headers: {} };
   if (body !== undefined) {
@@ -150,7 +152,7 @@ function renderAcl() {
         el('button', { class: 'link danger', title: 'Remove this entry', disabled: !editable || !canEdit, onclick: () => removeRow(a) }, 'Remove')));
   });
 
-  panel.replaceChildren(
+  panel.replaceChildren(...nodes([
     el('h2', {}, 'Manage access'),
     el('div', { class: 'sub' }, acl.isContainer ? 'Folder' : 'File'),
     el('dl', { class: 'meta' },
@@ -166,12 +168,13 @@ function renderAcl() {
     el('table', {},
       el('thead', {}, el('tr', {}, ['User/group', 'Full control', 'Modify', 'Read & execute', 'Read', 'Write', 'Inherited', 'Applies to', ''].map((h) => el('th', {}, h)))),
       el('tbody', {}, rows)),
-    rows.length ? null : el('p', { class: 'muted' }, 'No entries.'));
+    rows.length ? null : el('p', { class: 'muted' }, 'No entries.'),
+  ]));
 }
 
 // ---------- dialogs ----------
 function showDialog(dlg, ...content) {
-  dlg.replaceChildren(...content);
+  dlg.replaceChildren(...nodes(content));
   if (!dlg.open) dlg.showModal();
 }
 
