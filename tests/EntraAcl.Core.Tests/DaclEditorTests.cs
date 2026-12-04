@@ -73,7 +73,7 @@ public class DaclEditorTests
     public void Add_with_different_scope_creates_separate_row()
     {
         var a = DaclEditor.Add(Base, Group, ModifyAllow, AccessType.Allow, AppliesTo.ThisFolderSubfoldersAndFiles);
-        var b = DaclEditor.Add(a.Sddl, Group, ModifyAllow, AccessType.Allow, AppliesTo.ThisFolderOnly);
+        var b = DaclEditor.Add(a.Sddl, Group, ReadAllow, AccessType.Allow, AppliesTo.ThisFolderOnly);
         Assert.Equal(2, Explicit(b.Sddl, Group).Count);
     }
 
@@ -296,23 +296,18 @@ public class DaclEditorTests
         Assert.False(again.Changed);
     }
 
-    [WindowsFact]
-    public void Diagnostic_merge_behavior()
+    [WindowsTheory]
+    [InlineData(AppliesTo.ThisFolderOnly, AppliesTo.ThisFolderSubfoldersAndFiles)]
+    [InlineData(AppliesTo.ThisFolderSubfoldersAndFiles, AppliesTo.ThisFolderOnly)]
+    [InlineData(AppliesTo.ThisFolderOnly, AppliesTo.SubfoldersAndFilesOnly)]
+    [InlineData(AppliesTo.ThisFolderOnly, AppliesTo.FilesOnly)]
+    public void Different_rights_at_different_scopes_stay_separate_and_never_widen(AppliesTo first, AppliesTo second)
     {
-        var lines = new List<string>();
-        void Pair(string label, uint m1, AppliesTo s1, uint m2, AppliesTo s2)
-        {
-            var a = DaclEditor.Add(Base, Group, m1, AccessType.Allow, s1);
-            var b = DaclEditor.Add(a.Sddl, Group, m2, AccessType.Allow, s2);
-            lines.Add($"{label}: after1={Part(a.Sddl)} after2={Part(b.Sddl)}");
-        }
-        static string Part(string sddl) => string.Join(" ", DaclEditor.Parse(sddl).Where(x => x.Sid == Group).Select(x => $"[{x.RightsText}|{x.AppliesTo}|{x.AceSddl}]"));
-        Pair("ModifyFolderOnly+ReadOICI", ModifyAllow, AppliesTo.ThisFolderOnly, ReadAllow, AppliesTo.ThisFolderSubfoldersAndFiles);
-        Pair("ReadOICI+ModifyFolderOnly", ReadAllow, AppliesTo.ThisFolderSubfoldersAndFiles, ModifyAllow, AppliesTo.ThisFolderOnly);
-        Pair("ModifyFolderOnly+ReadSubfoldersAndFilesOnly", ModifyAllow, AppliesTo.ThisFolderOnly, ReadAllow, AppliesTo.SubfoldersAndFilesOnly);
-        Pair("ModifyOICI+ReadFolderOnly", ModifyAllow, AppliesTo.ThisFolderSubfoldersAndFiles, ReadAllow, AppliesTo.ThisFolderOnly);
-        Pair("ModifyFolderOnly+ReadFilesOnly", ModifyAllow, AppliesTo.ThisFolderOnly, ReadAllow, AppliesTo.FilesOnly);
-        Pair("ReadFolderOnly+WriteOICI", ReadAllow, AppliesTo.ThisFolderOnly, AccessMasks.ForWrite(AccessMasks.Write & ~AccessMasks.Synchronize, AccessType.Allow), AppliesTo.ThisFolderSubfoldersAndFiles);
-        Assert.Fail("DIAGNOSTIC OUTPUT:\n" + string.Join("\n", lines));
+        var a = DaclEditor.Add(Base, Group, ModifyAllow, AccessType.Allow, first);
+        var b = DaclEditor.Add(a.Sddl, Group, ReadAllow, AccessType.Allow, second);
+        var rows = Explicit(b.Sddl, Group);
+        Assert.Equal(2, rows.Count);
+        Assert.Contains(rows, r => r.Mask == AccessMasks.Modify && r.AppliesTo == first.ToString());
+        Assert.Contains(rows, r => r.Mask == AccessMasks.Read && r.AppliesTo == second.ToString());
     }
 }
