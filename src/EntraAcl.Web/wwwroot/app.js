@@ -1,0 +1,327 @@
+'use strict';
+
+// ---------- helpers ----------
+const $ = (id) => document.getElementById(id);
+function el(tag, props = {}, ...kids) {
+  const e = document.createElement(tag);
+  for (const [k, v] of Object.entries(props)) {
+    if (k === 'class') e.className = v;
+    else if (k.startsWith('on')) e.addEventListener(k.slice(2), v);
+    else if (v === true) e.setAttribute(k, '');
+    else if (v !== false && v != null) e.setAttribute(k, v);
+  }
+  for (const kid of kids.flat()) if (kid != null) e.append(kid.nodeType ? kid : document.createTextNode(String(kid)));
+  return e;
+}
+
+async function api(path, { method = 'GET', body } = {}) {
+  const init = { method, headers: {} };
+  if (body !== undefined) {
+    init.headers['Content-Type'] = 'application/json';
+    init.headers['X-Requested-With'] = 'EntraAclManager';
+    init.body = JSON.stringify(body);
+  }
+  const r = await fetch(path, init);
+  let data = null;
+  try { data = await r.json(); } catch { /* empty body */ }
+  if (!r.ok) {
+    const err = new Error(data?.error || (r.status === 401 ? 'Session expired. Use the launch link in the console.' : `Request failed (${r.status}).`));
+    err.status = r.status;
+    throw err;
+  }
+  return data;
+}
+
+const APPLIES = [
+  ['ThisFolderSubfoldersAndFiles', 'This folder, subfolders and files'],
+  ['ThisFolderAndSubfolders', 'This folder and subfolders'],
+  ['ThisFolderAndFiles', 'This folder and files'],
+  ['ThisFolderOnly', 'This folder only'],
+  ['SubfoldersAndFilesOnly', 'Subfolders and files only'],
+  ['SubfoldersOnly', 'Subfolders only'],
+  ['FilesOnly', 'Files only'],
+];
+const APPLIES_TEXT = Object.fromEntries(APPLIES.map(([k, v]) => [k, v]));
+APPLIES_TEXT.ThisObjectOnly = 'This file';
+const appliesText = (a) => APPLIES_TEXT[a] || a;
+
+const state = { info: {}, acl: null, names: {}, selected: null };
+
+function banner(msg, info = false) {
+  const b = $('banner');
+  b.textContent = msg || '';
+  b.hidden = !msg;
+  b.className = 'banner' + (info ? ' info' : '');
+}
+
+// ---------- tree ----------
+function makeNode(name, path) {
+  const kids = el('div', { class: 'kids' });
+  kids.hidden = true;
+  const tw = el('span', { class: 'tw' }, '▸');
+  const label = el('span', { class: 'name', title: path }, name);
+  const row = el('div', { class: 'row' }, tw, label);
+  const node = el('div', { class: 'node' }, row, kids);
+  let loaded = false;
+
+  async function toggle(force) {
+    const open = force ?? kids.hidden;
+    if (open && !loaded) {
+      tw.textContent = '…';
+      try {
+        const children = await api('/api/children?path=' + encodeURIComponent(path));
+        for (const c of children.filter((c) => c.isDirectory)) kids.append(makeNode(c.name, c.path));
+        loaded = true;
+      } catch (e) { banner(e.message); tw.textContent = '▸'; return; }
+    }
+    kids.hidden = !open;
+    tw.textContent = open ? '▾' : '▸';
+  }
+  tw.addEventListener('click', (ev) => { ev.stopPropagation(); toggle(); });
+  row.addEventListener('click', () => {
+    document.querySelectorAll('#tree .row.sel').forEach((r) => r.classList.remove('sel'));
+    row.classList.add('sel');
+    toggle(true);
+    selectPath(path);
+  });
+  node.expand = () => toggle(true);
+  return node;
+}
+
+async function browse(path) {
+  banner('');
+  const tree = $('tree');
+  tree.replaceChildren();
+  const root = makeNode(path, path);
+  tree.append(root);
+  await root.expand();
+  root.querySelector('.row').classList.add('sel');
+  selectPath(path);
+}
+
+// ---------- ACL panel ----------
+async function selectPath(path) {
+  state.selected = path;
+  const panel = $('panel');
+  panel.replaceChildren(el('p', { class: 'muted' }, 'Loading…'));
+  try {
+    state.acl = await api('/api/acl?path=' + encodeURIComponent(path));
+  } catch (e) { panel.replaceChildren(el('p', { class: 'err' }, e.message)); return; }
+  state.names = {};
+  renderAcl();
+  loadNames();
+}
+
+async function loadNames() {
+  const sids = [...new Set(state.acl.aces.map((a) => a.sid).filter(Boolean))];
+  if (!sids.length) return;
+  try {
+    state.names = await api('/api/names', { method: 'POST', body: { sids } });
+    renderAcl();
+  } catch (e) { banner('Name lookup unavailable: ' + e.message, true); }
+}
+
+const mark = (ace, on) =>
+  on ? el('span', { class: ace.type === 'Deny' ? 'deny' : 'allow' }, (ace.type === 'Deny' ? '✕ ' : '✓ ') + (ace.type || '')) : el('span', { class: 'muted' }, 'Not set');
+
+function renderAcl() {
+  const acl = state.acl;
+  const panel = $('panel');
+  const canEdit = !state.info.demo;
+  const rows = acl.aces.map((a) => {
+    const name = a.sid && state.names[a.sid];
+    const who = el('td', {},
+      name || a.sid || '(unsupported entry: ' + a.rawType + ')',
+      a.isSpecial ? el('span', { class: 'chip sp', title: 'Rights: ' + a.rightsText + ' (' + a.mask + ')' }, 'Special') : null,
+      a.type === 'Deny' ? el('span', { class: 'chip deny' }, 'Deny') : null,
+      name ? el('div', { class: 'sid' }, a.sid) : null);
+    const editable = a.sid && a.type && !a.isInherited;
+    return el('tr', {},
+      who,
+      el('td', { class: 'cell' }, mark(a, a.basic.fullControl)),
+      el('td', { class: 'cell' }, mark(a, a.basic.modify)),
+      el('td', { class: 'cell' }, mark(a, a.basic.readAndExecute)),
+      el('td', { class: 'cell' }, mark(a, a.basic.read)),
+      el('td', { class: 'cell' }, mark(a, a.basic.write)),
+      el('td', {}, a.isInherited ? 'Yes' : '–'),
+      el('td', {}, appliesText(a.appliesTo)),
+      el('td', { class: 'act' },
+        el('button', { class: 'link', title: a.isInherited ? 'Inherited: change it on the parent' : 'Edit', disabled: !editable || !canEdit, onclick: () => openEdit(a) }, 'Edit'),
+        el('button', { class: 'link danger', title: 'Remove this entry', disabled: !editable || !canEdit, onclick: () => removeRow(a) }, 'Remove')));
+  });
+
+  panel.replaceChildren(
+    el('h2', {}, 'Manage access'),
+    el('div', { class: 'sub' }, acl.isContainer ? 'Folder' : 'File'),
+    el('dl', { class: 'meta' },
+      el('dt', {}, 'Name'), el('dd', {}, acl.name),
+      el('dt', {}, 'Path'), el('dd', {}, acl.path),
+      el('dt', {}, 'Owner'), el('dd', {}, acl.owner || '–'),
+      el('dt', {}, 'Inheritance'), el('dd', {}, acl.isProtected ? 'Disabled (explicit entries only from this level)' : 'Enabled')),
+    el('div', { class: 'toolbar' },
+      el('button', { disabled: !canEdit || !state.info.graph, title: state.info.graph ? '' : 'Name lookup not configured (set Graph:ClientId). Use Add Security ID.', onclick: openPicker }, '＋ Add Entra user/group'),
+      el('button', { disabled: !canEdit, onclick: () => openEdit(null, '') }, '＋ Add Security ID'),
+      el('button', { disabled: !canEdit, onclick: openInheritance }, 'Manage inheritance'),
+      el('button', { onclick: () => selectPath(acl.path) }, '↻ Reload')),
+    el('table', {},
+      el('thead', {}, el('tr', {}, ['User/group', 'Full control', 'Modify', 'Read & execute', 'Read', 'Write', 'Inherited', 'Applies to', ''].map((h) => el('th', {}, h)))),
+      el('tbody', {}, rows)),
+    rows.length ? null : el('p', { class: 'muted' }, 'No entries.'));
+}
+
+// ---------- dialogs ----------
+function showDialog(dlg, ...content) {
+  dlg.replaceChildren(...content);
+  if (!dlg.open) dlg.showModal();
+}
+
+function openPicker() {
+  const input = el('input', { type: 'text', placeholder: 'Search groups and users by name or UPN', 'aria-label': 'Search' });
+  const list = el('ul', { class: 'pick' });
+  const err = el('div', { class: 'err' });
+  let timer;
+  input.addEventListener('input', () => {
+    clearTimeout(timer);
+    timer = setTimeout(async () => {
+      err.textContent = '';
+      try {
+        const items = await api('/api/directory/search?q=' + encodeURIComponent(input.value));
+        list.replaceChildren(...items.map((i) => el('li', { onclick: () => { $('pickDlg').close(); openEdit(null, i.sid, i.displayName); } },
+          `${i.kind}: ${i.displayName}`, i.userPrincipalName ? ` <${i.userPrincipalName}>` : '', el('div', { class: 'sid' }, i.sid))));
+        if (!items.length && input.value.trim().length >= 2) list.replaceChildren(el('li', { class: 'muted' }, 'No matches'));
+      } catch (e) { err.textContent = e.message; }
+    }, 350);
+  });
+  showDialog($('pickDlg'), el('h3', {}, 'Add Entra user/group'), input, list, err,
+    el('div', { class: 'btns' }, el('button', { onclick: () => $('pickDlg').close() }, 'Cancel')));
+  input.focus();
+}
+
+const RIGHTS = [['FullControl', 'Full control'], ['Modify', 'Modify'], ['ReadAndExecute', 'Read & execute'], ['Read', 'Read'], ['Write', 'Write']];
+const IMPLIES = { FullControl: ['Modify', 'ReadAndExecute', 'Read', 'Write'], Modify: ['ReadAndExecute', 'Read', 'Write'], ReadAndExecute: ['Read'] };
+
+// ace: existing row to edit, or null to add. sid/label prefill the principal when adding.
+function openEdit(ace, sid = '', label = '') {
+  const adding = !ace;
+  const acl = state.acl;
+  const sidInput = el('input', { type: 'text', value: adding ? sid : ace.sid, readonly: !adding || !!sid, spellcheck: 'false', 'aria-label': 'Security ID' });
+  const typeSel = el('select', {}, el('option', { value: 'Allow' }, 'Allow'), el('option', { value: 'Deny' }, 'Deny'));
+  typeSel.value = ace?.type || 'Allow';
+  const checks = {};
+  const boxes = RIGHTS.map(([k, text]) => {
+    const cb = el('input', { type: 'checkbox', checked: !!ace?.basic?.[k[0].toLowerCase() + k.slice(1)], disabled: !!ace?.isSpecial });
+    cb.addEventListener('change', () => {
+      if (cb.checked) for (const i of IMPLIES[k] || []) checks[i].checked = true;
+      else for (const [p, implied] of Object.entries(IMPLIES)) if (implied.includes(k)) checks[p].checked = false;
+    });
+    checks[k] = cb;
+    return el('label', {}, cb, ' ' + text);
+  });
+  const custom = el('input', { type: 'text', value: ace?.isSpecial ? ace.mask : '', placeholder: 'Advanced: hex mask such as 0x1301BF (overrides the boxes)', spellcheck: 'false' });
+  const known = ace && APPLIES.some(([k]) => k === ace.appliesTo);
+  const appliesSel = el('select', { disabled: !acl.isContainer },
+    ace && !known ? el('option', { value: '' }, 'Keep current (' + ace.appliesTo + ')') : null,
+    APPLIES.map(([k, t]) => el('option', { value: k }, t)));
+  appliesSel.value = ace ? (known ? ace.appliesTo : '') : 'ThisFolderSubfoldersAndFiles';
+  const err = el('div', { class: 'err' });
+
+  function request() {
+    const rights = RIGHTS.map(([k]) => k).filter((k) => checks[k].checked);
+    const useCustom = custom.value.trim().length > 0;
+    if (!useCustom && !rights.length) throw new Error('Select at least one permission.');
+    const body = {
+      path: acl.path, expectedSddl: acl.sddl, kind: adding ? 'add' : 'edit', sid: sidInput.value.trim(),
+      type: typeSel.value, rights: useCustom ? null : rights, customMask: useCustom ? custom.value.trim() : null,
+      appliesTo: acl.isContainer && appliesSel.value ? appliesSel.value : null, oldAce: ace?.aceSddl ?? null,
+    };
+    // Keep the existing inheritance scope when the user did not touch it.
+    if (!adding && appliesSel.value === ace.appliesTo) body.appliesTo = null;
+    return body;
+  }
+
+  showDialog($('editDlg'),
+    el('h3', {}, adding ? 'Add permissions' : 'Edit permissions'),
+    el('label', {}, label ? `Principal: ${label}` : 'Security ID', sidInput),
+    el('label', {}, 'Type', typeSel),
+    el('fieldset', {}, el('legend', {}, 'Permissions'), boxes, ace?.isSpecial ? el('div', { class: 'muted' }, 'This entry has special rights: ' + ace.rightsText) : null, custom),
+    el('label', {}, 'Applies to', appliesSel),
+    err,
+    el('div', { class: 'btns' },
+      el('button', { onclick: () => $('editDlg').close() }, 'Cancel'),
+      el('button', { class: 'primary', onclick: async () => { try { await preview(request(), $('editDlg')); } catch (e) { err.textContent = e.message; } } }, 'Review changes')));
+}
+
+function openInheritance() {
+  const acl = state.acl;
+  const choice = el('select', {},
+    acl.isProtected ? el('option', { value: 'enable' }, 'Enable inheritance from the parent folder') : null,
+    acl.isProtected ? null : el('option', { value: 'keep' }, 'Disable inheritance and convert inherited entries to explicit entries'),
+    acl.isProtected ? null : el('option', { value: 'drop' }, 'Disable inheritance and remove all inherited entries'));
+  const err = el('div', { class: 'err' });
+  showDialog($('editDlg'),
+    el('h3', {}, 'Manage inheritance'),
+    el('p', {}, 'Currently: ' + (acl.isProtected ? 'inheritance is disabled.' : 'inheritance is enabled.')),
+    choice, err,
+    el('div', { class: 'btns' },
+      el('button', { onclick: () => $('editDlg').close() }, 'Cancel'),
+      el('button', { class: 'primary', onclick: async () => {
+        try {
+          await preview({ path: acl.path, expectedSddl: acl.sddl, kind: 'inheritance', protect: choice.value !== 'enable', keepInherited: choice.value !== 'drop' }, $('editDlg'));
+        } catch (e) { err.textContent = e.message; }
+      } }, 'Review changes')));
+}
+
+async function removeRow(a) {
+  try {
+    await preview({ path: state.acl.path, expectedSddl: state.acl.sddl, kind: 'remove', oldAce: a.aceSddl }, null);
+  } catch (e) { banner(e.message); }
+}
+
+// Dry run first; the user confirms the diff (and any warnings) before anything is written.
+async function preview(body, closeFirst) {
+  const res = await api('/api/change', { method: 'POST', body: { ...body, dryRun: true } });
+  if (!res.changed) throw new Error(res.reason || 'Nothing to change.');
+  closeFirst?.close();
+  const ack = el('input', { type: 'checkbox' });
+  const err = el('div', { class: 'err' });
+  const applyBtn = el('button', { class: 'primary', disabled: res.warnings.length > 0, onclick: async () => {
+    applyBtn.disabled = true;
+    try {
+      const out = await api('/api/change', { method: 'POST', body: { ...body, dryRun: false, acknowledgeWarnings: ack.checked } });
+      if (!out.applied) throw new Error(out.reason || 'The change was not applied.');
+      $('previewDlg').close();
+      state.acl = out.acl;
+      state.names = {};
+      renderAcl(); loadNames();
+      banner(out.warnings.length ? out.warnings.join(' ') : '', true);
+    } catch (e) { err.textContent = e.message; applyBtn.disabled = false; }
+  } }, 'Apply');
+  ack.addEventListener('change', () => { applyBtn.disabled = !ack.checked; });
+
+  showDialog($('previewDlg'),
+    el('h3', {}, 'Review changes'),
+    el('p', { class: 'muted' }, state.acl.path),
+    res.removed.map((t) => el('div', { class: 'diff rem' }, '− ' + t)),
+    res.added.map((t) => el('div', { class: 'diff add' }, '+ ' + t)),
+    !res.added.length && !res.removed.length ? el('p', {}, 'Inheritance settings change; inherited entries are recalculated by Windows after the write.') : null,
+    res.warnings.map((w) => el('div', { class: 'warn' }, '⚠ ' + w)),
+    res.warnings.length ? el('label', {}, ack, ' I understand and want to apply this change') : null,
+    el('p', { class: 'muted' }, 'The current permissions are saved to a local backup before they are changed.'),
+    err,
+    el('div', { class: 'btns' }, el('button', { onclick: () => $('previewDlg').close() }, 'Cancel'), applyBtn));
+}
+
+// ---------- start ----------
+$('goForm').addEventListener('submit', (e) => {
+  e.preventDefault();
+  const p = $('pathInput').value.trim();
+  if (p) browse(p).catch((err) => banner(err.message));
+});
+
+(async function init() {
+  try {
+    state.info = await api('/api/info');
+    const badge = $('modeBadge');
+    if (state.info.demo) { badge.textContent = 'Demo (read-only sample data)'; badge.hidden = false; $('pathInput').value = '\\\\demo-server.example.com\\share'; }
+  } catch (e) { banner(e.message); }
+})();

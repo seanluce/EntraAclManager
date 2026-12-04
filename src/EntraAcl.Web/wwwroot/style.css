@@ -1,0 +1,57 @@
+:root { --bg:#fff; --fg:#201f1e; --muted:#605e5c; --line:#e1dfdd; --accent:#0f6cbd; --ok:#107c10; --deny:#c50f1f; --warn:#8a5a00; --chip:#f3f2f1; }
+* { box-sizing: border-box; }
+body { margin:0; font:14px/1.45 "Segoe UI", system-ui, sans-serif; color:var(--fg); background:var(--bg); }
+header { display:flex; align-items:center; gap:16px; padding:10px 16px; border-bottom:1px solid var(--line); }
+header h1 { font-size:16px; margin:0; white-space:nowrap; }
+#goForm { flex:1; display:flex; gap:8px; }
+#pathInput { flex:1; padding:6px 8px; border:1px solid #8a8886; border-radius:4px; font:inherit; }
+button { font:inherit; padding:5px 12px; border:1px solid #8a8886; background:#fff; border-radius:4px; cursor:pointer; }
+button:hover:not(:disabled) { background:var(--chip); }
+button.primary { background:var(--accent); border-color:var(--accent); color:#fff; }
+button.primary:hover:not(:disabled) { background:#115ea3; }
+button.danger { color:var(--deny); }
+button:disabled { opacity:.45; cursor:not-allowed; }
+button.link { border:none; background:none; color:var(--accent); padding:2px 4px; }
+.badge { padding:2px 8px; border-radius:10px; background:#fff4ce; color:var(--warn); font-size:12px; }
+.banner { padding:8px 16px; background:#fde7e9; color:#5c0b13; border-bottom:1px solid var(--line); }
+.banner.info { background:#eff6fc; color:#0b3a60; }
+main { display:grid; grid-template-columns:320px 1fr; height:calc(100vh - 53px); }
+#tree { overflow:auto; border-right:1px solid var(--line); padding:8px 4px; }
+#panel { overflow:auto; padding:16px 24px; }
+.muted { color:var(--muted); }
+.node { user-select:none; }
+.node > .row { display:flex; align-items:center; gap:2px; padding:2px 4px; border-radius:3px; cursor:pointer; }
+.node > .row:hover { background:var(--chip); }
+.node > .row.sel { background:#deecf9; }
+.node .tw { width:16px; text-align:center; color:var(--muted); }
+.node .kids { margin-left:14px; }
+.node .name { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+h2 { margin:0 0 4px; font-size:22px; }
+.sub { color:var(--muted); margin-bottom:12px; }
+.meta { display:grid; grid-template-columns:120px 1fr; gap:4px 12px; margin:12px 0 16px; }
+.meta dt { color:var(--muted); } .meta dd { margin:0; word-break:break-all; }
+.toolbar { display:flex; gap:8px; padding:8px 0; border-bottom:1px solid var(--line); margin-bottom:12px; flex-wrap:wrap; }
+table { border-collapse:collapse; width:100%; }
+th, td { text-align:left; padding:8px 10px; border-bottom:1px solid var(--line); vertical-align:top; }
+th { font-weight:600; white-space:nowrap; }
+td.cell { white-space:nowrap; }
+.allow { color:var(--ok); } .deny { color:var(--deny); }
+.chip { display:inline-block; padding:0 6px; border-radius:8px; background:var(--chip); font-size:12px; margin-left:6px; }
+.chip.deny { background:#fde7e9; } .chip.sp { background:#fff4ce; color:var(--warn); }
+.sid { color:var(--muted); font-size:12px; word-break:break-all; }
+td.act { white-space:nowrap; }
+dialog { border:1px solid var(--line); border-radius:8px; padding:20px; width:min(560px, 92vw); box-shadow:0 8px 32px rgba(0,0,0,.2); }
+dialog::backdrop { background:rgba(0,0,0,.35); }
+dialog h3 { margin:0 0 12px; }
+dialog label { display:block; margin:6px 0; }
+dialog input[type=text], dialog select { width:100%; padding:6px 8px; border:1px solid #8a8886; border-radius:4px; font:inherit; }
+dialog .btns { display:flex; justify-content:flex-end; gap:8px; margin-top:16px; }
+fieldset { border:1px solid var(--line); border-radius:6px; margin:10px 0; padding:8px 12px; }
+legend { color:var(--muted); padding:0 4px; }
+.diff { font-family:Consolas, monospace; font-size:12.5px; white-space:pre-wrap; word-break:break-all; padding:6px 8px; border-radius:4px; margin:4px 0; }
+.diff.add { background:#dff6dd; } .diff.rem { background:#fde7e9; }
+.warn { background:#fff4ce; color:#4d3200; padding:8px 10px; border-radius:4px; margin:8px 0; }
+.err { color:var(--deny); margin-top:8px; min-height:1.2em; }
+.pick { list-style:none; margin:8px 0 0; padding:0; max-height:260px; overflow:auto; }
+.pick li { padding:6px 8px; border-bottom:1px solid var(--line); cursor:pointer; }
+.pick li:hover { background:var(--chip); }

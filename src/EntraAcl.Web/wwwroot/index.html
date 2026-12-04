@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Entra ACL Manager</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <h1>Entra ACL Manager</h1>
+  <form id="goForm" autocomplete="off">
+    <input id="pathInput" type="text" spellcheck="false" placeholder="\\server.fqdn\share\folder" aria-label="UNC path">
+    <button type="submit">Browse</button>
+  </form>
+  <span id="modeBadge" class="badge" hidden></span>
+</header>
+<div id="banner" class="banner" hidden></div>
+<main>
+  <nav id="tree" aria-label="Folders"></nav>
+  <section id="panel">
+    <p class="muted">Enter a UNC path above and select a folder to manage its access.</p>
+  </section>
+</main>
+
+<dialog id="editDlg"></dialog>
+<dialog id="previewDlg"></dialog>
+<dialog id="pickDlg"></dialog>
+<script src="app.js"></script>
+</body>
+</html>

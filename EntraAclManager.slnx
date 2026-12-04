@@ -1,0 +1,6 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/EntraAcl.Core/EntraAcl.Core.csproj" />
+    <Project Path="src/EntraAcl.Web/EntraAcl.Web.csproj" />
+  </Folder>
+</Solution>
