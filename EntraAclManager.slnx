@@ -3,4 +3,7 @@
     <Project Path="src/EntraAcl.Core/EntraAcl.Core.csproj" />
     <Project Path="src/EntraAcl.Web/EntraAcl.Web.csproj" />
   </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/EntraAcl.Core.Tests/EntraAcl.Core.Tests.csproj" />
+  </Folder>
 </Solution>

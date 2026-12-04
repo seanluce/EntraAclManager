@@ -8,4 +8,4 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: 8.0.x
-      - run: dotnet test EntraAclManager.slnx --configuration Release
+      - run: dotnet test tests/EntraAcl.Core.Tests --configuration Release --logger "console;verbosity=normal"
