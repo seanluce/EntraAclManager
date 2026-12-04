@@ -36,8 +36,15 @@ public static partial class DaclEditor
     {
         if (string.IsNullOrWhiteSpace(sid) || !SidFormat().IsMatch(sid.Trim()))
             throw new AclEditException($"'{sid}' is not a valid SID string. Expected a value like S-1-12-1-<n>-<n>-<n>-<n>.");
-        try { return new SecurityIdentifier(sid.Trim().ToUpperInvariant()); }
+        var text = sid.Trim().ToUpperInvariant();
+        SecurityIdentifier parsed;
+        try { parsed = new SecurityIdentifier(text); }
         catch (Exception ex) { throw new AclEditException($"'{sid}' is not a valid SID: {ex.Message}"); }
+        // Windows can silently wrap an out-of-range sub-authority (> 4294967295) into a different SID.
+        // Never write a SID other than the one that was typed.
+        if (!string.Equals(parsed.Value, text, StringComparison.Ordinal))
+            throw new AclEditException($"'{sid}' is not a valid SID (a component is out of range; each part after S-1-12-1 must be 0 to 4294967295).");
+        return parsed;
     }
 
     public static string AppliesToName(InheritanceFlags inh, PropagationFlags prop, bool isContainer = true)

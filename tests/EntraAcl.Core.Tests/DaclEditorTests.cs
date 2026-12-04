@@ -7,7 +7,7 @@ public class DaclEditorTests
 {
     // Typical share-folder DACL: Administrators, SYSTEM, and an inherit-only CREATOR OWNER.
     private const string Base = "D:PAI(A;OICI;FA;;;BA)(A;OICI;FA;;;SY)(A;OICIIO;FA;;;CO)";
-    private const string Group = "S-1-12-1-1111111111-2222222222-3333333333-4444444444";
+    private const string Group = "S-1-12-1-1111111111-2222222222-3333333333-4000000000";
     private const string User = "S-1-12-1-1000000001-2000000002-3000000003-4000000004";
 
     private static uint ModifyAllow => AccessMasks.ForWrite(AccessMasks.Modify & ~AccessMasks.Synchronize, AccessType.Allow);
@@ -171,6 +171,13 @@ public class DaclEditorTests
     public void Invalid_sids_are_rejected(string sid)
     {
         Assert.Throws<AclEditException>(() => DaclEditor.Add(Base, sid, ModifyAllow, AccessType.Allow, AppliesTo.ThisFolderOnly));
+    }
+
+    [WindowsFact]
+    public void Out_of_range_sid_components_are_rejected_not_silently_changed()
+    {
+        // 4444444444 > UInt32.MaxValue: Windows would otherwise wrap it to a different SID.
+        Assert.Throws<AclEditException>(() => DaclEditor.Add(Base, "S-1-12-1-1-2-3-4444444444", ModifyAllow, AccessType.Allow, AppliesTo.ThisFolderOnly));
     }
 
     [WindowsFact]

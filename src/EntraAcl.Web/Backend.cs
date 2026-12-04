@@ -198,7 +198,7 @@ public sealed class WindowsBackend(AclStore store, string auditLog) : IAclBacken
 /// <summary>Read-only sample data so the UI can be developed and demoed on any OS (no file system, no writes).</summary>
 public sealed class DemoBackend : IAclBackend
 {
-    private const string Group = "S-1-12-1-1111111111-2222222222-3333333333-4444444444";
+    private const string Group = "S-1-12-1-1111111111-2222222222-3333333333-4000000000";
     private const string User = "S-1-12-1-1000000001-2000000002-3000000003-4000000004";
     private const string Sddl =
         "D:PAI(A;OICIIO;FA;;;CO)(A;OICI;0x1301bf;;;" + Group + ")(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;0x1200a9;;;" + User + ")(A;OICIIO;0x1200a9;;;BU)(A;;0x1200a9;;;BU)";
