@@ -326,4 +326,20 @@ public class DaclEditorTests
     {
         Assert.Null(LocalSidNames.Translate(Group));
     }
+
+    [WindowsTheory]
+    [InlineData("CREATOR OWNER", "S-1-3-0")]
+    [InlineData("Everyone", "S-1-1-0")]
+    [InlineData("BUILTIN\\Administrators", "S-1-5-32-544")]
+    [InlineData("NT AUTHORITY\\SYSTEM", "S-1-5-18")]
+    public void Builtin_names_resolve_to_sids(string name, string expected)
+    {
+        Assert.Equal(expected, LocalSidNames.ToSid(name));
+    }
+
+    [WindowsFact]
+    public void Unknown_names_do_not_resolve_to_a_sid()
+    {
+        Assert.Null(LocalSidNames.ToSid("Definitely Not An Account 12345"));
+    }
 }

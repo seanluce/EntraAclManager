@@ -209,7 +209,13 @@ const IMPLIES = { FullControl: ['Modify', 'ReadAndExecute', 'Read', 'Write'], Mo
 function openEdit(ace, sid = '', label = '') {
   const adding = !ace;
   const acl = state.acl;
-  const sidInput = el('input', { type: 'text', value: adding ? sid : ace.sid, readonly: !adding || !!sid, spellcheck: 'false', 'aria-label': 'Security ID' });
+  const sidInput = el('input', { type: 'text', value: adding ? sid : ace.sid, readonly: !adding || !!sid, spellcheck: 'false', 'aria-label': 'Security ID',
+    placeholder: 'S-1-… or a Windows name such as CREATOR OWNER' });
+  const BUILTINS = [['CREATOR OWNER', 'S-1-3-0'], ['SYSTEM', 'S-1-5-18'], ['Administrators', 'S-1-5-32-544'], ['Users', 'S-1-5-32-545'], ['Authenticated Users', 'S-1-5-11'], ['Everyone', 'S-1-1-0']];
+  const builtinSel = adding && !sid
+    ? el('select', { 'aria-label': 'Common built-in accounts' }, el('option', { value: '' }, 'Common built-in accounts…'),
+        BUILTINS.map(([n, v]) => el('option', { value: v }, `${n} (${v})`)))
+    : null;
   const typeSel = el('select', {}, el('option', { value: 'Allow' }, 'Allow'), el('option', { value: 'Deny' }, 'Deny'));
   typeSel.value = ace?.type || 'Allow';
   const checks = {};
@@ -229,6 +235,12 @@ function openEdit(ace, sid = '', label = '') {
     APPLIES.map(([k, t]) => el('option', { value: k }, t)));
   appliesSel.value = ace ? (known ? ace.appliesTo : '') : 'ThisFolderSubfoldersAndFiles';
   const err = el('div', { class: 'err' });
+  builtinSel?.addEventListener('change', () => {
+    if (!builtinSel.value) return;
+    sidInput.value = builtinSel.value;
+    // CREATOR OWNER only makes sense on child objects, so default its scope accordingly.
+    if (builtinSel.value === 'S-1-3-0' && acl.isContainer) appliesSel.value = 'SubfoldersAndFilesOnly';
+  });
 
   function request() {
     const rights = RIGHTS.map(([k]) => k).filter((k) => checks[k].checked);
@@ -246,7 +258,8 @@ function openEdit(ace, sid = '', label = '') {
 
   showDialog($('editDlg'),
     el('h3', {}, adding ? 'Add permissions' : 'Edit permissions'),
-    el('label', {}, label ? `Principal: ${label}` : 'Security ID', sidInput),
+    el('label', {}, label ? `Principal: ${label}` : 'Security ID or Windows account name', sidInput),
+    builtinSel,
     el('label', {}, 'Type', typeSel),
     el('fieldset', {}, el('legend', {}, 'Permissions'), boxes, ace?.isSpecial ? el('div', { class: 'muted' }, 'This entry has special rights: ' + ace.rightsText) : null, custom),
     el('label', {}, 'Applies to', appliesSel),

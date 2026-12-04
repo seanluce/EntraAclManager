@@ -91,7 +91,7 @@ public sealed class WindowsBackend(AclStore store, string auditLog) : IAclBacken
         var rows = DaclEditor.Parse(current, isContainer);
         EditResult result = req.Kind switch
         {
-            "add" => DaclEditor.Add(current, Need(req.Sid, "SID"), MaskOf(req), TypeOf(req), AppliesOf(req), replace: false, isContainer),
+            "add" => DaclEditor.Add(current, SidOf(req.Sid), MaskOf(req), TypeOf(req), AppliesOf(req), replace: false, isContainer),
             "edit" => Edit(current, rows, req, isContainer),
             "remove" => Remove(current, rows, req, isContainer),
             "removeAll" => DaclEditor.RemoveExplicit(current, Need(req.Sid, "SID"), null, isContainer),
@@ -144,6 +144,15 @@ public sealed class WindowsBackend(AclStore store, string auditLog) : IAclBacken
         if (row is null) throw new AclEditException("That entry is no longer in the ACL. Reload and retry.");
         if (row.IsInherited) throw new AclEditException("That entry is inherited from a parent folder. Change it on the parent.");
         return row;
+    }
+
+    /// <summary>Accepts a SID, or a name Windows can translate (CREATOR OWNER, Everyone, BUILTIN\\Administrators, DOMAIN\\user).</summary>
+    private static string SidOf(string? input)
+    {
+        var text = Need(input, "SID").Trim();
+        if (text.StartsWith("S-1-", StringComparison.OrdinalIgnoreCase)) return text;
+        return LocalSidNames.ToSid(text)
+            ?? throw new AclEditException($"'{text}' is not a SID and Windows can't resolve it as an account name. Use a SID like S-1-3-0, a built-in name such as CREATOR OWNER, or pick an Entra user or group with the picker.");
     }
 
     private static string Need(string? v, string what) => string.IsNullOrWhiteSpace(v) ? throw new AclEditException($"{what} is required.") : v;
