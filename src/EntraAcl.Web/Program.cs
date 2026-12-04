@@ -99,7 +99,8 @@ static Task Fail(HttpContext ctx, int status, string message)
 
 // ---- API ---------------------------------------------------------------------------------------------------
 var api = app.MapGroup("/api");
-api.MapGet("/info", (DirectoryService dir) => new { demo, graph = dir.GraphEnabled, user = Environment.UserName });
+api.MapGet("/info", (DirectoryService dir) => new { demo, graph = dir.GraphEnabled, graphMode = dir.Mode, user = Environment.UserName });
+api.MapGet("/directory/account", async (DirectoryService dir, CancellationToken ct) => new { account = await dir.AccountAsync(ct) });
 api.MapGet("/children", (string path, IAclBackend b) => b.Children(path));
 api.MapGet("/acl", (string path, IAclBackend b) => b.GetAcl(path));
 api.MapPost("/change", (ChangeRequest req, IAclBackend b) => b.Change(req, Environment.UserName));

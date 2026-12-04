@@ -21,8 +21,14 @@ Open the link printed in the console (it contains a one-time launch token). Conn
 - Only the DACL is read/written. Owner (display only), group and SACL are never changed.
 
 ## Optional name lookup / group picker
-Set `Graph:ClientId` (a public-client app registration with redirect `http://localhost` and delegated
-Group.Read.All + User.Read.All). Without it, use **Add Security ID** with raw SIDs.
+Pick one (or neither; without either, use **Add Security ID** with raw SIDs). All lookups are read-only Graph GETs.
+
+| Mode | Config | Notes |
+|---|---|---|
+| Azure CLI | `Graph:UseAzureCli = true` | Uses whoever ran `az login`. No app registration. The CLI's token is broader than needed (first-party app), the UI shows which account is in use, and the app launches the `az` executable. Needs the Azure CLI installed. |
+| Own app registration | `Graph:ClientId = <id>` | Public client, redirect `http://localhost`, delegated Group.Read.All + User.Read.All. Interactive sign-in; least privilege; no `az` executable. Preferred for locked-down environments. |
+
+If both are set, Azure CLI mode wins. Set values in `appsettings.json` or with `--Graph:UseAzureCli=true` on the command line.
 
 ## Status
 Core engine tests need Windows (`dotnet test`; CI runs on windows-latest). Not yet verified on a real

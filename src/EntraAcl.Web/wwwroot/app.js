@@ -322,6 +322,14 @@ $('goForm').addEventListener('submit', (e) => {
   try {
     state.info = await api('/api/info');
     const badge = $('modeBadge');
+    if (state.info.graphMode === 'azcli') {
+      const lb = $('lookupBadge');
+      lb.textContent = 'Name lookups: Azure CLI (checking…)'; lb.hidden = false;
+      api('/api/directory/account').then((r) => { lb.textContent = r.account ? 'Name lookups as ' + r.account + ' (Azure CLI)' : 'Name lookups: Azure CLI'; })
+        .catch((e) => { lb.textContent = 'Name lookups unavailable: run az login'; lb.title = e.message; });
+    } else if (state.info.graphMode === 'app') {
+      const lb = $('lookupBadge'); lb.textContent = 'Name lookups: app sign-in'; lb.hidden = false;
+    }
     if (state.info.demo) { badge.textContent = 'Demo (read-only sample data)'; badge.hidden = false; $('pathInput').value = '\\\\demo-server.example.com\\share'; }
   } catch (e) { banner(e.message); }
 })();

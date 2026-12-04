@@ -20,27 +20,43 @@ public sealed class DirectoryService
     private static readonly string[] Scopes = ["https://graph.microsoft.com/.default"];
     private readonly string? _clientId;
     private readonly string _tenant;
+    private readonly bool _useAzureCli;
     private readonly HttpClient _http = new() { BaseAddress = new Uri("https://graph.microsoft.com/v1.0/"), Timeout = TimeSpan.FromSeconds(30) };
     private readonly ConcurrentDictionary<string, string?> _names = new(StringComparer.OrdinalIgnoreCase);
-    private InteractiveBrowserCredential? _credential;
+    private TokenCredential? _credential;
 
     public DirectoryService(IConfiguration config)
     {
         _clientId = config["Graph:ClientId"];
         _tenant = config["Graph:TenantId"] ?? "organizations";
+        _useAzureCli = config.GetValue<bool>("Graph:UseAzureCli");
     }
 
-    public bool GraphEnabled => !string.IsNullOrWhiteSpace(_clientId);
+    public bool GraphEnabled => _useAzureCli || !string.IsNullOrWhiteSpace(_clientId);
 
-    private async Task<HttpRequestMessage> RequestAsync(string relative, CancellationToken ct)
-    {
-        _credential ??= new InteractiveBrowserCredential(new InteractiveBrowserCredentialOptions
+    /// <summary>"azcli" (uses the signed-in Azure CLI account), "app" (own app registration, interactive), or "off".</summary>
+    public string Mode => _useAzureCli ? "azcli" : !string.IsNullOrWhiteSpace(_clientId) ? "app" : "off";
+
+    private TokenCredential Credential => _credential ??= _useAzureCli
+        // AzureCliCredential runs `az account get-access-token`; it never prompts. It uses whichever account `az login` has.
+        ? new AzureCliCredential(new AzureCliCredentialOptions { TenantId = _tenant == "organizations" ? null : _tenant })
+        : new InteractiveBrowserCredential(new InteractiveBrowserCredentialOptions
         {
             ClientId = _clientId,
             TenantId = _tenant,
             RedirectUri = new Uri("http://localhost"),
         });
-        var token = await _credential.GetTokenAsync(new TokenRequestContext(Scopes), ct);
+
+    private async Task<HttpRequestMessage> RequestAsync(string relative, CancellationToken ct)
+    {
+        AccessToken token;
+        try { token = await Credential.GetTokenAsync(new TokenRequestContext(Scopes), ct); }
+        catch (Exception ex) when (ex is CredentialUnavailableException or AuthenticationFailedException)
+        {
+            throw new AclEditException(_useAzureCli
+                ? "Azure CLI isn't signed in (or isn't installed). Run 'az login' in a terminal, then retry."
+                : "Microsoft Graph sign-in failed or was cancelled. Retry the lookup.");
+        }
         var req = new HttpRequestMessage(HttpMethod.Get, relative);
         req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token.Token);
         return req;
@@ -54,6 +70,14 @@ public sealed class DirectoryService
         if (!resp.IsSuccessStatusCode)
             throw new AclEditException($"Microsoft Graph returned {(int)resp.StatusCode}. Required delegated permissions: Group.Read.All and User.Read.All (or Directory.Read.All).");
         return (await JsonDocument.ParseAsync(await resp.Content.ReadAsStreamAsync(ct), cancellationToken: ct)).RootElement.Clone();
+    }
+
+    /// <summary>The account lookups run as (UPN), so the user can see whose Graph access is in use.</summary>
+    public async Task<string?> AccountAsync(CancellationToken ct)
+    {
+        if (!GraphEnabled) return null;
+        var me = await GetAsync("me?$select=userPrincipalName,displayName", ct);
+        return me is { } e && e.TryGetProperty("userPrincipalName", out var u) ? u.GetString() : null;
     }
 
     private static string Lit(string v) => Uri.EscapeDataString(v.Replace("'", "''"));

@@ -55,3 +55,5 @@ legend { color:var(--muted); padding:0 4px; }
 .pick { list-style:none; margin:8px 0 0; padding:0; max-height:260px; overflow:auto; }
 .pick li { padding:6px 8px; border-bottom:1px solid var(--line); cursor:pointer; }
 .pick li:hover { background:var(--chip); }
+
+.badge.info { background:#eff6fc; color:#0b3a60; }
