@@ -32,6 +32,18 @@ Pick one (or neither; without either, use **Add Security ID** with raw SIDs). Al
 
 If both are set, Azure CLI mode wins. Set values in `appsettings.json` or with `--Graph:UseAzureCli=true` on the command line.
 
+## Volume dropdown (Azure NetApp Files)
+With Azure sign-in configured (Azure CLI mode or an app registration), the header lists your SMB volumes as UNC paths
+(`\\<smbServerFqdn>\<creationToken>`), read-only through Azure Resource Graph. The signed-in account needs Reader on the
+subscriptions with your NetApp accounts. App-registration mode additionally needs the Azure Service Management
+`user_impersonation` delegated permission; Azure CLI mode works as is.
+
+**Which volumes are Entra Kerberos?** A volume qualifies when its NetApp account has `properties.entraIdConfig`.
+That property exists only in preview API versions (`2026-10-15-preview` checked) and Resource Graph does not return it,
+so the app reads accounts directly from ARM using `Arm:ApiVersion`. If Microsoft retires or renames the preview, the list
+reports it and volumes show as unclassified; use `Arm:Filter` = `tag` (set `Arm:TagName`/`Arm:TagValue`) or `all`.
+The "all SMB" checkbox shows volumes that do not match.
+
 ## Status
 Core engine tests need Windows (`dotnet test`; CI runs on windows-latest). Not yet verified on a real
 ANF / Entra Kerberos volume. Graph lookups are untested against a tenant.

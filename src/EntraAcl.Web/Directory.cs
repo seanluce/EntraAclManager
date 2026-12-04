@@ -47,18 +47,22 @@ public sealed class DirectoryService
             RedirectUri = new Uri("http://localhost"),
         });
 
-    private async Task<HttpRequestMessage> RequestAsync(string relative, CancellationToken ct)
+    /// <summary>Token for an arbitrary resource scope (Graph or Azure Resource Manager), with friendly sign-in errors.</summary>
+    public async Task<string> TokenAsync(string scope, CancellationToken ct)
     {
-        AccessToken token;
-        try { token = await Credential.GetTokenAsync(new TokenRequestContext(Scopes), ct); }
+        try { return (await Credential.GetTokenAsync(new TokenRequestContext([scope]), ct)).Token; }
         catch (Exception ex) when (ex is CredentialUnavailableException or AuthenticationFailedException)
         {
             throw new AclEditException(_useAzureCli
                 ? "Azure CLI isn't signed in (or isn't installed). Run 'az login' in a terminal, then retry."
-                : "Microsoft Graph sign-in failed or was cancelled. Retry the lookup.");
+                : "Azure sign-in failed or was cancelled. Retry.");
         }
+    }
+
+    private async Task<HttpRequestMessage> RequestAsync(string relative, CancellationToken ct)
+    {
         var req = new HttpRequestMessage(HttpMethod.Get, relative);
-        req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token.Token);
+        req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", await TokenAsync(Scopes[0], ct));
         return req;
     }
 

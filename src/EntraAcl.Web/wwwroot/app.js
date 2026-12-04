@@ -329,6 +329,26 @@ async function preview(body, closeFirst) {
     el('div', { class: 'btns' }, el('button', { onclick: () => $('previewDlg').close() }, 'Cancel'), applyBtn));
 }
 
+// ---------- Azure volume list ----------
+async function loadVolumes() {
+  const sel = $('volSelect');
+  try {
+    const r = await api('/api/volumes' + ($('allVol').checked ? '?all=true' : ''));
+    sel.replaceChildren(el('option', { value: '' }, `Volumes from Azure… (${r.volumes.length}${$('allVol').checked ? '' : ' Entra'})`),
+      ...r.volumes.map((v) => el('option', { value: v.unc, title: `${v.name} | ${v.resourceGroup} | ${v.location} | ${v.basis}` }, v.unc + (v.entraKerberos === false ? '  (not Entra)' : ''))));
+    sel.title = r.note;
+    sel.hidden = false;
+    $('allVolWrap').hidden = r.filter === 'all';
+    if (!r.volumes.length) banner(r.note + ' No volumes matched.', true);
+  } catch (e) { banner('Could not list Azure volumes: ' + e.message, true); }
+}
+$('volSelect').addEventListener('change', (e) => {
+  if (!e.target.value) return;
+  $('pathInput').value = e.target.value;
+  browse(e.target.value).catch((err) => banner(err.message));
+});
+$('allVol').addEventListener('change', loadVolumes);
+
 // ---------- start ----------
 $('goForm').addEventListener('submit', (e) => {
   e.preventDefault();
@@ -348,6 +368,7 @@ $('goForm').addEventListener('submit', (e) => {
     } else if (state.info.graphMode === 'app') {
       const lb = $('lookupBadge'); lb.textContent = 'Name lookups: app sign-in'; lb.hidden = false;
     }
+    if (state.info.graph || state.info.demo) loadVolumes();
     if (state.info.demo) { badge.textContent = 'Demo (read-only sample data)'; badge.hidden = false; $('pathInput').value = '\\\\demo-server.example.com\\share'; }
   } catch (e) { banner(e.message); }
 })();

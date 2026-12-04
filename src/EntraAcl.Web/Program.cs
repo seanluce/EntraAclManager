@@ -5,12 +5,18 @@ using System.Text.Json.Serialization;
 using EntraAcl.Core;
 using EntraAcl.Web;
 
+// .NET's command-line parser lets a bare "--switch" swallow the next argument as its value, so bare switches
+// are rewritten to "--switch=true" first. That makes "--no-browser --Graph:UseAzureCli=true" behave as expected.
+args = args.Select(a => a is "--demo" or "--no-browser" ? a + "=true" : a).ToArray();
 var builder = WebApplication.CreateBuilder(args);
-var demo = args.Contains("--demo") || builder.Configuration.GetValue<bool>("Demo");
+var demo = builder.Configuration.GetValue<bool>("demo") || builder.Configuration.GetValue<bool>("Demo");
+var noBrowser = builder.Configuration.GetValue<bool>("no-browser");
+var explicitDemo = demo;
 var port = builder.Configuration.GetValue("Port", 5187);
 builder.WebHost.UseUrls($"http://127.0.0.1:{port}");   // loopback only, never a network interface
 builder.Services.ConfigureHttpJsonOptions(o => o.SerializerOptions.Converters.Add(new JsonStringEnumConverter()));
 builder.Services.AddSingleton<DirectoryService>();
+builder.Services.AddSingleton<ArmService>();
 
 var dataDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "EntraAclManager");
 Directory.CreateDirectory(dataDir);
@@ -109,6 +115,21 @@ api.MapPost("/names", async (NamesRequest req, DirectoryService dir, Cancellatio
     var (names, error) = await dir.NamesAsync(req.Sids ?? [], ct);
     return new { names, error };
 });
+api.MapGet("/volumes", async (bool? all, ArmService arm, CancellationToken ct) =>
+{
+    if (explicitDemo)
+    {
+        var sample = new[]
+        {
+            new VolumeDto("acct1/pool1/finance", @"\\anf-1234.contoso.com\finance", "00000000-0000-0000-0000-000000000000", "rg-demo", "eastus", true, "account has entraIdConfig"),
+            new VolumeDto("acct1/pool1/engineering", @"\\anf-1234.contoso.com\engineering", "00000000-0000-0000-0000-000000000000", "rg-demo", "eastus", true, "account has entraIdConfig"),
+            new VolumeDto("acct2/pool1/legacy", @"\\anf-5678.contoso.com\legacy", "00000000-0000-0000-0000-000000000000", "rg-demo", "westus2", false, "account has no entraIdConfig"),
+        };
+        var shown = all == true ? sample : sample.Where(v => v.EntraKerberos == true).ToArray();
+        return new VolumesResult("auto", "DEMO data. The real list shows SMB volumes in accounts with entraIdConfig.", sample.Length, shown);
+    }
+    return await arm.VolumesAsync(all == true, ct);
+});
 api.MapGet("/directory/search", async (string q, DirectoryService dir, CancellationToken ct) => await dir.SearchAsync(q, ct));
 
 app.UseDefaultFiles();
@@ -121,7 +142,7 @@ app.Lifetime.ApplicationStarted.Register(() =>
     Console.WriteLine(demo ? "Entra ACL Manager (DEMO MODE, read-only sample data)" : "Entra ACL Manager");
     Console.WriteLine($"Open: {url}");
     Console.WriteLine($"Data (backups, audit log): {dataDir}");
-    if (!args.Contains("--no-browser") && OperatingSystem.IsWindows())
+    if (!noBrowser && OperatingSystem.IsWindows())
         try { Process.Start(new ProcessStartInfo(url) { UseShellExecute = true }); } catch { /* user can paste the link */ }
 });
 app.Run();
