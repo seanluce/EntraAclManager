@@ -295,4 +295,24 @@ public class DaclEditorTests
         var again = DaclEditor.SetInheritance(drop.Sddl, protect: true, keepInherited: false);
         Assert.False(again.Changed);
     }
+
+    [WindowsFact]
+    public void Diagnostic_merge_behavior()
+    {
+        var lines = new List<string>();
+        void Pair(string label, uint m1, AppliesTo s1, uint m2, AppliesTo s2)
+        {
+            var a = DaclEditor.Add(Base, Group, m1, AccessType.Allow, s1);
+            var b = DaclEditor.Add(a.Sddl, Group, m2, AccessType.Allow, s2);
+            lines.Add($"{label}: after1={Part(a.Sddl)} after2={Part(b.Sddl)}");
+        }
+        static string Part(string sddl) => string.Join(" ", DaclEditor.Parse(sddl).Where(x => x.Sid == Group).Select(x => $"[{x.RightsText}|{x.AppliesTo}|{x.AceSddl}]"));
+        Pair("ModifyFolderOnly+ReadOICI", ModifyAllow, AppliesTo.ThisFolderOnly, ReadAllow, AppliesTo.ThisFolderSubfoldersAndFiles);
+        Pair("ReadOICI+ModifyFolderOnly", ReadAllow, AppliesTo.ThisFolderSubfoldersAndFiles, ModifyAllow, AppliesTo.ThisFolderOnly);
+        Pair("ModifyFolderOnly+ReadSubfoldersAndFilesOnly", ModifyAllow, AppliesTo.ThisFolderOnly, ReadAllow, AppliesTo.SubfoldersAndFilesOnly);
+        Pair("ModifyOICI+ReadFolderOnly", ModifyAllow, AppliesTo.ThisFolderSubfoldersAndFiles, ReadAllow, AppliesTo.ThisFolderOnly);
+        Pair("ModifyFolderOnly+ReadFilesOnly", ModifyAllow, AppliesTo.ThisFolderOnly, ReadAllow, AppliesTo.FilesOnly);
+        Pair("ReadFolderOnly+WriteOICI", ReadAllow, AppliesTo.ThisFolderOnly, AccessMasks.ForWrite(AccessMasks.Write & ~AccessMasks.Synchronize, AccessType.Allow), AppliesTo.ThisFolderSubfoldersAndFiles);
+        Assert.Fail("DIAGNOSTIC OUTPUT:\n" + string.Join("\n", lines));
+    }
 }
