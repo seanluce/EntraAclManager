@@ -44,6 +44,7 @@ dialog { border:1px solid var(--line); border-radius:8px; padding:20px; width:mi
 dialog::backdrop { background:rgba(0,0,0,.35); }
 dialog h3 { margin:0 0 12px; }
 dialog label { display:block; margin:6px 0; }
+dialog input[type=text]:read-only { background:#f3f2f1; color:#323130; border-color:#c8c6c4; cursor:default; }
 dialog input[type=text], dialog select { width:100%; padding:6px 8px; border:1px solid #8a8886; border-radius:4px; font:inherit; }
 dialog .btns { display:flex; justify-content:flex-end; gap:8px; margin-top:16px; }
 fieldset { border:1px solid var(--line); border-radius:6px; margin:10px 0; padding:8px 12px; }

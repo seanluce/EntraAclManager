@@ -209,7 +209,7 @@ const IMPLIES = { FullControl: ['Modify', 'ReadAndExecute', 'Read', 'Write'], Mo
 function openEdit(ace, sid = '', label = '') {
   const adding = !ace;
   const acl = state.acl;
-  const sidInput = el('input', { type: 'text', value: adding ? sid : ace.sid, readonly: !adding || !!sid, spellcheck: 'false', 'aria-label': 'Security ID',
+  const sidInput = el('input', { type: 'text', value: adding ? sid : ace.sid, readonly: !adding || !!sid, spellcheck: 'false', 'aria-label': 'Security ID', title: adding && !sid ? '' : 'The principal is fixed. To grant these rights to someone else, remove this entry and add a new one.',
     placeholder: 'S-1-… or a Windows name such as CREATOR OWNER' });
   const BUILTINS = [['CREATOR OWNER', 'S-1-3-0'], ['SYSTEM', 'S-1-5-18'], ['Administrators', 'S-1-5-32-544'], ['Users', 'S-1-5-32-545'], ['Authenticated Users', 'S-1-5-11'], ['Everyone', 'S-1-1-0']];
   const builtinSel = adding && !sid
