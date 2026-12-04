@@ -311,6 +311,7 @@ async function preview(body, closeFirst) {
       state.acl = out.acl;
       state.names = {};
       renderAcl(); loadNames();
+      if (state.info.auditRemote) setTimeout(refreshAuditBadge, 4000);
       banner(out.warnings.length ? out.warnings.join(' ') : '', true);
     } catch (e) { err.textContent = e.message; applyBtn.disabled = false; }
   } }, 'Apply');
@@ -365,6 +366,17 @@ $('goForm').addEventListener('submit', (e) => {
   if (p) browse(p).catch((err) => banner(err.message));
 });
 
+// Off-box audit (Azure Monitor Logs): only shown when something is wrong, so a silent upload failure can't go unnoticed.
+async function refreshAuditBadge() {
+  try {
+    const i = await api('/api/info');
+    const b = $('auditBadge');
+    if (i.auditRemote && (i.auditError || i.auditPending > 0)) {
+      b.textContent = 'Audit upload pending (' + i.auditPending + ')'; b.title = i.auditError || 'Uploading…'; b.hidden = false;
+    } else b.hidden = true;
+  } catch { /* ignore */ }
+}
+
 (async function init() {
   try {
     state.info = await api('/api/info');
@@ -380,6 +392,7 @@ $('goForm').addEventListener('submit', (e) => {
     } else if (state.info.graphMode === 'app') {
       const lb = $('lookupBadge'); lb.textContent = 'Name lookups: app sign-in'; lb.hidden = false;
     }
+    if (state.info.auditRemote) { refreshAuditBadge(); setInterval(refreshAuditBadge, 60000); }
     if (state.info.graph || state.info.demo) loadVolumes();
     if (state.info.demo) { badge.textContent = 'Demo (read-only sample data)'; badge.hidden = false; $('pathInput').value = '\\\\demo-server.example.com\\share'; }
   } catch (e) { banner(e.message); }

@@ -8,6 +8,7 @@ using EntraAcl.Web;
 // .NET's command-line parser lets a bare "--switch" swallow the next argument as its value, so bare switches
 // are rewritten to "--switch=true" first. That makes "--no-browser --Graph:UseAzureCli=true" behave as expected.
 args = args.Select(a => a is "--demo" or "--no-browser" ? a + "=true" : a).ToArray();
+var dataDirPath = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "EntraAclManager");
 var builder = WebApplication.CreateBuilder(args);
 var demo = builder.Configuration.GetValue<bool>("demo") || builder.Configuration.GetValue<bool>("Demo");
 var noBrowser = builder.Configuration.GetValue<bool>("no-browser");
@@ -17,8 +18,17 @@ builder.WebHost.UseUrls($"http://127.0.0.1:{port}");   // loopback only, never a
 builder.Services.ConfigureHttpJsonOptions(o => o.SerializerOptions.Converters.Add(new JsonStringEnumConverter()));
 builder.Services.AddSingleton<DirectoryService>();
 builder.Services.AddSingleton<ArmService>();
+builder.Services.AddSingleton(sp =>
+{
+    // Optional off-box audit copy to Azure Monitor Logs (Logs Ingestion API). Off unless all three values are set.
+    var cfg = sp.GetRequiredService<IConfiguration>().GetSection("Audit:LogAnalytics");
+    var opts = new LogAnalyticsOptions(cfg["Endpoint"] ?? "", cfg["DcrImmutableId"] ?? "", cfg["Stream"] ?? "");
+    var dir = sp.GetRequiredService<DirectoryService>();
+    return new AuditSink(dataDirPath, opts, new HttpClient { Timeout = TimeSpan.FromSeconds(30) },
+        ct => dir.TokenAsync(LogAnalyticsOptions.TokenScope, ct, allowInteractive: false));
+});
 
-var dataDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "EntraAclManager");
+var dataDir = dataDirPath;
 Directory.CreateDirectory(dataDir);
 
 if (demo || !OperatingSystem.IsWindows())
@@ -28,11 +38,13 @@ if (demo || !OperatingSystem.IsWindows())
 }
 else
 {
-    builder.Services.AddSingleton<IAclBackend>(_ =>
-        new WindowsBackend(new AclStore(Path.Combine(dataDir, "backups")), Path.Combine(dataDir, "audit.log")));
+    builder.Services.AddSingleton<IAclBackend>(sp =>
+        new WindowsBackend(new AclStore(Path.Combine(dataDir, "backups")), Path.Combine(dataDir, "audit.log"), sp.GetRequiredService<AuditSink>()));
 }
 
 var app = builder.Build();
+var auditSink = app.Services.GetRequiredService<AuditSink>();
+if (!demo) auditSink.Start();
 
 // ---- Local-only protections --------------------------------------------------------------------------------
 // The server edits permissions as the signed-in user, so it must not be drivable by other web pages or hosts.
@@ -105,7 +117,7 @@ static Task Fail(HttpContext ctx, int status, string message)
 
 // ---- API ---------------------------------------------------------------------------------------------------
 var api = app.MapGroup("/api");
-api.MapGet("/info", (DirectoryService dir) => new { demo, graph = dir.GraphEnabled, graphMode = dir.Mode, fallback = dir.HasFallback, user = Environment.UserName });
+api.MapGet("/info", (DirectoryService dir) => new { demo, graph = dir.GraphEnabled, graphMode = dir.Mode, fallback = dir.HasFallback, user = Environment.UserName, auditRemote = auditSink.Enabled, auditError = auditSink.LastError, auditPending = auditSink.PendingCount() });
 api.MapGet("/directory/account", async (DirectoryService dir, CancellationToken ct) =>
 {
     var (account, source) = await dir.AccountAsync(ct);
@@ -146,6 +158,7 @@ app.Lifetime.ApplicationStarted.Register(() =>
     Console.WriteLine(demo ? "Entra ACL Manager (DEMO MODE, read-only sample data)" : "Entra ACL Manager");
     Console.WriteLine($"Open: {url}");
     Console.WriteLine($"Data (backups, audit log): {dataDir}");
+    Console.WriteLine(auditSink.Enabled ? "Audit: also shipping to Azure Monitor Logs (queue: audit-pending.jsonl)." : "Audit: local file only (Audit:LogAnalytics not configured).");
     if (!noBrowser && OperatingSystem.IsWindows())
         try { Process.Start(new ProcessStartInfo(url) { UseShellExecute = true }); } catch { /* user can paste the link */ }
 });

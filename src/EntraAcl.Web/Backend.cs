@@ -54,7 +54,7 @@ internal static class Describe
 }
 
 [SupportedOSPlatform("windows")]
-public sealed class WindowsBackend(AclStore store, string auditLog) : IAclBackend
+public sealed class WindowsBackend(AclStore store, string auditLog, AuditSink sink) : IAclBackend
 {
     public IReadOnlyList<ChildDto> Children(string path)
     {
@@ -114,7 +114,7 @@ public sealed class WindowsBackend(AclStore store, string auditLog) : IAclBacken
             return new ChangeResult(true, false, "Acknowledge the warnings to apply this change.", warnings, true, added, removed, null);
 
         warnings.AddRange(store.Write(full, current, result.Sddl));
-        Audit(user, full, req, added.Count, removed.Count);
+        Audit(user, full, req, added, removed, current, result.Sddl);
         return new ChangeResult(true, true, null, warnings, false, added, removed, GetAcl(full));
     }
 
@@ -193,14 +193,33 @@ public sealed class WindowsBackend(AclStore store, string auditLog) : IAclBacken
         return AccessMasks.ForWrite(rights & ~AccessMasks.Synchronize, type);
     }
 
-    private void Audit(string user, string path, ChangeRequest req, int added, int removed)
+    private void Audit(string user, string path, ChangeRequest req, IReadOnlyList<string> added, IReadOnlyList<string> removed, string before, string after)
     {
         try
         {
-            var line = JsonSerializer.Serialize(new { utc = DateTime.UtcNow, user, path, kind = req.Kind, sid = req.Sid, added, removed });
+            var line = JsonSerializer.Serialize(new { utc = DateTime.UtcNow, user, path, kind = req.Kind, sid = req.Sid, added = added.Count, removed = removed.Count });
             File.AppendAllText(auditLog, line + Environment.NewLine);
         }
         catch { /* never fail a change because the audit file is unwritable; the backup already exists */ }
+
+        try
+        {
+            // Column names match the custom table in the README (EntraAclAudit_CL).
+            sink.Enqueue(JsonSerializer.Serialize(new
+            {
+                TimeGenerated = DateTime.UtcNow,
+                Computer = Environment.MachineName,
+                WindowsUser = user,
+                Path = path,
+                Kind = req.Kind,
+                Sid = req.Sid,
+                Added = added,
+                Removed = removed,
+                BeforeSddl = before,
+                AfterSddl = after,
+            }));
+        }
+        catch { /* off-box logging is best effort */ }
     }
 }
 

@@ -47,6 +47,37 @@ so the app reads accounts directly from ARM using `Arm:ApiVersion`. If Microsoft
 reports it and volumes show as unclassified; use `Arm:Filter` = `tag` (set `Arm:TagName`/`Arm:TagValue`) or `all`.
 The "all SMB" checkbox shows volumes that do not match.
 
+## Optional: audit trail in Azure Monitor Logs
+
+Every applied change is always written to `%LOCALAPPDATA%\EntraAclManager\audit.log`. If you also want a central copy, the app can ship each change to a Log Analytics workspace through the Logs Ingestion API. It is off unless all three `Audit:LogAnalytics` settings are filled in.
+
+How it behaves: each record is queued in `audit-pending.jsonl` first, uploaded in the background, and retried (on the next change and every 5 minutes) until Azure accepts it. An upload problem never blocks or fails an ACL change; the header shows an "Audit upload pending" badge while records are waiting. Records Azure rejects as malformed (HTTP 400) are moved to `audit-rejected.jsonl`. Uploads use the Azure CLI sign-in (`az login`); the browser fallback is not used for audit, so nothing pops up during a change. Each record holds the time, computer, Windows user, path, change kind, SID, added/removed entries, and the before/after SDDL. No tokens or credentials are included.
+
+This is an accountability record, not enforcement: an administrator with local rights could run a modified build. The storage side remains the authoritative source of who accessed what.
+
+One-time setup (Azure CLI; replace the placeholders):
+
+```bash
+az monitor log-analytics workspace table create -g <rg> --workspace-name <workspace> -n EntraAclAudit_CL \
+  --columns TimeGenerated=datetime Computer=string WindowsUser=string Path=string Kind=string Sid=string \
+            Added=dynamic Removed=dynamic BeforeSddl=string AfterSddl=string
+az monitor data-collection endpoint create -g <rg> -n entraacl-dce -l <region> --public-network-access Enabled
+# Create a data collection rule with stream Custom-EntraAclAudit_CL -> workspace table Custom-EntraAclAudit_CL
+# (portal: Monitor > Data Collection Rules > Create, or az monitor data-collection rule create with a stream-declaration JSON).
+# Then let each admin who runs the app send data to the rule:
+az role assignment create --assignee <user-or-group> --role "Monitoring Metrics Publisher" --scope <dcr-resource-id>
+```
+
+Then set (in `appsettings.json` or as `--Audit:LogAnalytics:Endpoint=...` arguments):
+
+| Setting | Value |
+|---|---|
+| `Audit:LogAnalytics:Endpoint` | the data collection endpoint's **logs ingestion** URI (`https://...ingest.monitor.azure.com`) |
+| `Audit:LogAnalytics:DcrImmutableId` | the rule's immutable ID (`dcr-...`) |
+| `Audit:LogAnalytics:Stream` | `Custom-EntraAclAudit_CL` |
+
+Query it with KQL, for example `EntraAclAudit_CL | where TimeGenerated > ago(7d) | project TimeGenerated, WindowsUser, Kind, Path, Added, Removed`. Role assignments can take several minutes to take effect.
+
 ## Status
 Core engine tests need Windows (`dotnet test`; CI runs on windows-latest). Not yet verified on a real
 ANF / Entra Kerberos volume. Graph lookups are untested against a tenant.
