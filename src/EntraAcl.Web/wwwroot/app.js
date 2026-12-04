@@ -209,8 +209,10 @@ const IMPLIES = { FullControl: ['Modify', 'ReadAndExecute', 'Read', 'Write'], Mo
 function openEdit(ace, sid = '', label = '') {
   const adding = !ace;
   const acl = state.acl;
-  const sidInput = el('input', { type: 'text', value: adding ? sid : ace.sid, readonly: !adding || !!sid, spellcheck: 'false', 'aria-label': 'Security ID', title: adding && !sid ? '' : 'The principal is fixed. To grant these rights to someone else, remove this entry and add a new one.',
-    placeholder: 'S-1-… or a Windows name such as CREATOR OWNER' });
+  // Editing an entry, or adding from the picker: the principal is fixed, so show it as text instead of an input.
+  const fixedPrincipal = !adding || !!sid;
+  const shownName = adding ? label : (state.names[ace.sid] || '');
+  const sidInput = el('input', { type: 'text', value: adding ? sid : ace.sid, spellcheck: 'false', 'aria-label': 'Security ID',     placeholder: 'S-1-… or a Windows name such as CREATOR OWNER' });
   const BUILTINS = [['CREATOR OWNER', 'S-1-3-0'], ['SYSTEM', 'S-1-5-18'], ['Administrators', 'S-1-5-32-544'], ['Users', 'S-1-5-32-545'], ['Authenticated Users', 'S-1-5-11'], ['Everyone', 'S-1-1-0']];
   const builtinSel = adding && !sid
     ? el('select', { 'aria-label': 'Common built-in accounts' }, el('option', { value: '' }, 'Common built-in accounts…'),
@@ -258,7 +260,10 @@ function openEdit(ace, sid = '', label = '') {
 
   showDialog($('editDlg'),
     el('h3', {}, adding ? 'Add permissions' : 'Edit permissions'),
-    el('label', {}, label ? `Principal: ${label}` : 'Security ID or Windows account name', sidInput),
+    fixedPrincipal
+      ? el('div', { class: 'principal' }, el('div', { class: 'muted' }, 'Principal'),
+          el('div', {}, shownName || sidInput.value), shownName ? el('div', { class: 'muted mono' }, sidInput.value) : null)
+      : el('label', {}, 'Security ID or Windows account name', sidInput),
     builtinSel,
     el('label', {}, 'Type', typeSel),
     el('fieldset', {}, el('legend', {}, 'Permissions'), boxes, ace?.isSpecial ? el('div', { class: 'muted' }, 'This entry has special rights: ' + ace.rightsText) : null, custom),
