@@ -60,3 +60,4 @@ legend { color:var(--muted); padding:0 4px; }
 header h1 small { font-size:11px; font-weight:400; color:var(--muted); display:block; }
 #volSelect { max-width:260px; padding:6px 8px; border:1px solid #8a8886; border-radius:4px; font:inherit; }
 #allVolWrap { white-space:nowrap; font-size:12px; }
+#logo { height:32px; width:auto; }

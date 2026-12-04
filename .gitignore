@@ -3,3 +3,4 @@ obj/
 *.user
 .vs/
 dist/
+src/EntraAcl.Web/wwwroot/logo.*

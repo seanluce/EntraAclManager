@@ -11,8 +11,11 @@ namespace EntraAcl.Web;
 public sealed record DirectoryItem(string Kind, string DisplayName, string? UserPrincipalName, string Sid, string Id);
 
 /// <summary>
-/// Optional name lookups. Local/well-known SIDs resolve through Windows. Entra cloud SIDs and the group/user
-/// picker use Microsoft Graph with delegated, interactive sign-in, and only when Graph:ClientId is configured.
+/// Optional name lookups. Local/well-known SIDs resolve through Windows. Entra cloud SIDs, the group/user picker
+/// and the ARM volume list need an Azure sign-in, chosen in this order:
+///   1. Azure CLI (default; Graph:UseAzureCli, whoever ran 'az login'), then, if it is not signed in or not installed,
+///   2. the app registration (Graph:ClientId) with interactive browser sign-in, if configured.
+/// With neither available the lookups report how to enable one and everything else keeps working.
 /// Everything here is read-only (GET) and the token never leaves this process.
 /// </summary>
 public sealed class DirectoryService
@@ -23,40 +26,85 @@ public sealed class DirectoryService
     private readonly bool _useAzureCli;
     private readonly HttpClient _http = new() { BaseAddress = new Uri("https://graph.microsoft.com/v1.0/"), Timeout = TimeSpan.FromSeconds(30) };
     private readonly ConcurrentDictionary<string, string?> _names = new(StringComparer.OrdinalIgnoreCase);
-    private TokenCredential? _credential;
+    private readonly SemaphoreSlim _interactiveLock = new(1, 1);
+    private TokenCredential? _cli;
+    private TokenCredential? _interactive;
+    private DateTime _cliRetryAfter = DateTime.MinValue;
 
     public DirectoryService(IConfiguration config)
     {
         _clientId = config["Graph:ClientId"];
         _tenant = config["Graph:TenantId"] ?? "organizations";
-        _useAzureCli = config.GetValue<bool>("Graph:UseAzureCli");
+        _useAzureCli = config.GetValue("Graph:UseAzureCli", true);   // Azure CLI is the default
     }
 
-    public bool GraphEnabled => _useAzureCli || !string.IsNullOrWhiteSpace(_clientId);
+    private bool HasApp => !string.IsNullOrWhiteSpace(_clientId);
 
-    /// <summary>"azcli" (uses the signed-in Azure CLI account), "app" (own app registration, interactive), or "off".</summary>
-    public string Mode => _useAzureCli ? "azcli" : !string.IsNullOrWhiteSpace(_clientId) ? "app" : "off";
+    public bool GraphEnabled => _useAzureCli || HasApp;
 
-    private TokenCredential Credential => _credential ??= _useAzureCli
-        // AzureCliCredential runs `az account get-access-token`; it never prompts. It uses whichever account `az login` has.
-        ? new AzureCliCredential(new AzureCliCredentialOptions { TenantId = _tenant == "organizations" ? null : _tenant })
-        : new InteractiveBrowserCredential(new InteractiveBrowserCredentialOptions
-        {
-            ClientId = _clientId,
-            TenantId = _tenant,
-            RedirectUri = new Uri("http://localhost"),
-        });
+    /// <summary>"azcli" (Azure CLI first), "app" (own app registration only), or "off".</summary>
+    public string Mode => _useAzureCli ? "azcli" : HasApp ? "app" : "off";
 
-    /// <summary>Token for an arbitrary resource scope (Graph or Azure Resource Manager), with friendly sign-in errors.</summary>
-    public async Task<string> TokenAsync(string scope, CancellationToken ct)
+    /// <summary>True when Azure CLI is tried first and the app registration is the fallback.</summary>
+    public bool HasFallback => _useAzureCli && HasApp;
+
+    /// <summary>Which sign-in produced the last token: "azcli" or "app".</summary>
+    public string? LastSource { get; private set; }
+
+    // AzureCliCredential runs `az account get-access-token`; it never prompts and uses whichever account `az login` has.
+    private TokenCredential Cli => _cli ??= new AzureCliCredential(
+        new AzureCliCredentialOptions { TenantId = _tenant == "organizations" ? null : _tenant });
+
+    private TokenCredential Interactive => _interactive ??= new InteractiveBrowserCredential(new InteractiveBrowserCredentialOptions
     {
-        try { return (await Credential.GetTokenAsync(new TokenRequestContext([scope]), ct)).Token; }
-        catch (Exception ex) when (ex is CredentialUnavailableException or AuthenticationFailedException)
+        ClientId = _clientId,
+        TenantId = _tenant,
+        RedirectUri = new Uri("http://localhost"),
+    });
+
+    /// <summary>
+    /// Token for a resource scope (Graph or Azure Resource Manager). Tries Azure CLI first; if it is unavailable and an app
+    /// registration is configured, falls back to interactive sign-in. <paramref name="allowInteractive"/> = false keeps
+    /// background probes from opening a browser window.
+    /// </summary>
+    public async Task<string> TokenAsync(string scope, CancellationToken ct, bool allowInteractive = true)
+    {
+        var request = new TokenRequestContext([scope]);
+        if (_useAzureCli && DateTime.UtcNow >= _cliRetryAfter)
         {
-            throw new AclEditException(_useAzureCli
-                ? "Azure CLI isn't signed in (or isn't installed). Run 'az login' in a terminal, then retry."
-                : "Azure sign-in failed or was cancelled. Retry.");
+            try
+            {
+                var token = (await Cli.GetTokenAsync(request, ct)).Token;
+                LastSource = "azcli";
+                return token;
+            }
+            catch (Exception ex) when (ex is CredentialUnavailableException or AuthenticationFailedException)
+            {
+                _cliRetryAfter = DateTime.UtcNow.AddSeconds(15);   // do not re-run 'az' on every request; retry shortly after 'az login'
+            }
         }
+
+        if (HasApp && allowInteractive)
+        {
+            await _interactiveLock.WaitAsync(ct);                  // one browser sign-in at a time
+            try
+            {
+                var token = (await Interactive.GetTokenAsync(request, ct)).Token;
+                LastSource = "app";
+                return token;
+            }
+            catch (Exception ex) when (ex is CredentialUnavailableException or AuthenticationFailedException)
+            {
+                throw new AclEditException("Microsoft sign-in failed or was cancelled. Retry.");
+            }
+            finally { _interactiveLock.Release(); }
+        }
+
+        throw new AclEditException(_useAzureCli
+            ? HasApp
+                ? "Azure CLI isn't signed in (or isn't installed). Run 'az login', or retry to sign in with the app registration."
+                : "Azure CLI isn't signed in (or isn't installed). Run 'az login' in a terminal, then retry (or set Graph:ClientId to use interactive sign-in)."
+            : "Azure sign-in isn't available. Set Graph:UseAzureCli=true (and run 'az login') or Graph:ClientId.");
     }
 
     private async Task<HttpRequestMessage> RequestAsync(string relative, CancellationToken ct)
@@ -76,12 +124,18 @@ public sealed class DirectoryService
         return (await JsonDocument.ParseAsync(await resp.Content.ReadAsStreamAsync(ct), cancellationToken: ct)).RootElement.Clone();
     }
 
-    /// <summary>The account lookups run as (UPN), so the user can see whose Graph access is in use.</summary>
-    public async Task<string?> AccountAsync(CancellationToken ct)
+    /// <summary>The account lookups run as (UPN), so the user can see whose access is in use. Never opens a browser.</summary>
+    public async Task<(string? Account, string? Source)> AccountAsync(CancellationToken ct)
     {
-        if (!GraphEnabled) return null;
-        var me = await GetAsync("me?$select=userPrincipalName,displayName", ct);
-        return me is { } e && e.TryGetProperty("userPrincipalName", out var u) ? u.GetString() : null;
+        if (!GraphEnabled) return (null, null);
+        var token = await TokenAsync(Scopes[0], ct, allowInteractive: false);
+        using var req = new HttpRequestMessage(HttpMethod.Get, "me?$select=userPrincipalName,displayName");
+        req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+        using var resp = await _http.SendAsync(req, ct);
+        if (!resp.IsSuccessStatusCode) throw new AclEditException($"Microsoft Graph returned {(int)resp.StatusCode} for the signed-in account.");
+        using var doc = await JsonDocument.ParseAsync(await resp.Content.ReadAsStreamAsync(ct), cancellationToken: ct);
+        var upn = doc.RootElement.TryGetProperty("userPrincipalName", out var u) ? u.GetString() : null;
+        return (upn, LastSource);
     }
 
     private static string Lit(string v) => Uri.EscapeDataString(v.Replace("'", "''"));

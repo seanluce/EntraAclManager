@@ -22,15 +22,18 @@ Or run the published `EntraAclManager.exe`. Open the link printed in the console
   `%LOCALAPPDATA%\EntraAclManager\backups`; the DACL is re-read after the write; changes are logged to `audit.log`.
 - Only the DACL is read/written. Owner (display only), group and SACL are never changed.
 
-## Optional name lookup / group picker
-Pick one (or neither; without either, use **Add Security ID** with raw SIDs). All lookups are read-only Graph GETs.
+## Azure sign-in for name lookups and the volume list
+Optional: without any sign-in, everything except names, the picker and the volume list still works (use **Add Security ID**).
+All lookups are read-only. The app tries, in order:
 
-| Mode | Config | Notes |
-|---|---|---|
-| Azure CLI | `Graph:UseAzureCli = true` | Uses whoever ran `az login`. No app registration. The CLI's token is broader than needed (first-party app), the UI shows which account is in use, and the app launches the `az` executable. Needs the Azure CLI installed. |
-| Own app registration | `Graph:ClientId = <id>` | Public client, redirect `http://localhost`, delegated Group.Read.All + User.Read.All. Interactive sign-in; least privilege; no `az` executable. Preferred for locked-down environments. |
+1. **Azure CLI (default, `Graph:UseAzureCli = true`)**: whoever ran `az login`. No app registration. The CLI token is broader
+   than needed (first-party app), the header shows which account is in use, and the app launches the `az` executable.
+2. **Fallback: your own app registration (`Graph:ClientId`)**, only if the CLI isn't signed in or isn't installed. Public client,
+   redirect `http://localhost`, delegated Group.Read.All + User.Read.All (and Azure Service Management `user_impersonation` for
+   the volume list). Interactive browser sign-in; least privilege; no `az` executable.
 
-If both are set, Azure CLI mode wins. Set values in `appsettings.json` or with `--Graph:UseAzureCli=true` on the command line.
+Set `Graph:UseAzureCli = false` to use only the app registration. Background checks never open a browser; the sign-in prompt
+appears only when a lookup actually needs it.
 
 ## Volume dropdown (Azure NetApp Files)
 With Azure sign-in configured (Azure CLI mode or an app registration), the header lists your SMB volumes as UNC paths
@@ -47,6 +50,10 @@ The "all SMB" checkbox shows volumes that do not match.
 ## Status
 Core engine tests need Windows (`dotnet test`; CI runs on windows-latest). Not yet verified on a real
 ANF / Entra Kerberos volume. Graph lookups are untested against a tenant.
+
+## Optional logo
+Put `logo.svg` or `logo.png` in the `wwwroot` folder (next to the exe) and it appears in the header. No logo ships with the
+project and the file is git-ignored; check the owner's brand rules before using a company or product mark.
 
 ## Disclaimer
 Independent community project. Not affiliated with, endorsed by, or supported by Microsoft or NetApp. Azure NetApp Files is referenced only to describe what the tool works with.

@@ -349,6 +349,15 @@ $('volSelect').addEventListener('change', (e) => {
 });
 $('allVol').addEventListener('change', loadVolumes);
 
+// ---------- optional local logo ----------
+// Shows wwwroot/logo.svg or wwwroot/logo.png if you place one next to the app. No logo ships with the project.
+(function logo() {
+  const img = $('logo'); const tries = ['logo.svg', 'logo.png']; let i = 0;
+  img.addEventListener('load', () => { img.hidden = false; });
+  img.addEventListener('error', () => { if (++i < tries.length) img.src = tries[i]; });
+  img.src = tries[0];
+})();
+
 // ---------- start ----------
 $('goForm').addEventListener('submit', (e) => {
   e.preventDefault();
@@ -364,7 +373,10 @@ $('goForm').addEventListener('submit', (e) => {
       const lb = $('lookupBadge');
       lb.textContent = 'Name lookups: Azure CLI (checking…)'; lb.hidden = false;
       api('/api/directory/account').then((r) => { lb.textContent = r.account ? 'Name lookups as ' + r.account + ' (Azure CLI)' : 'Name lookups: Azure CLI'; })
-        .catch((e) => { lb.textContent = 'Name lookups unavailable: run az login'; lb.title = e.message; });
+        .catch((e) => {
+          lb.textContent = state.info.fallback ? 'Name lookups: browser sign-in on first use' : 'Name lookups unavailable (run az login)';
+          lb.title = e.message;
+        });
     } else if (state.info.graphMode === 'app') {
       const lb = $('lookupBadge'); lb.textContent = 'Name lookups: app sign-in'; lb.hidden = false;
     }
