@@ -310,4 +310,20 @@ public class DaclEditorTests
         Assert.Contains(rows, r => r.Mask == AccessMasks.Modify && r.AppliesTo == first.ToString());
         Assert.Contains(rows, r => r.Mask == AccessMasks.Read && r.AppliesTo == second.ToString());
     }
+
+    [WindowsTheory]
+    [InlineData("S-1-3-0", "CREATOR OWNER")]
+    [InlineData("S-1-5-18", "NT AUTHORITY\\SYSTEM")]
+    [InlineData("S-1-5-32-544", "BUILTIN\\Administrators")]
+    [InlineData("S-1-1-0", "Everyone")]
+    public void Builtin_sids_resolve_to_names_through_windows(string sid, string expected)
+    {
+        Assert.Equal(expected, LocalSidNames.Translate(sid));
+    }
+
+    [WindowsFact]
+    public void Entra_cloud_sids_do_not_translate_locally()
+    {
+        Assert.Null(LocalSidNames.Translate(Group));
+    }
 }

@@ -104,7 +104,11 @@ api.MapGet("/directory/account", async (DirectoryService dir, CancellationToken 
 api.MapGet("/children", (string path, IAclBackend b) => b.Children(path));
 api.MapGet("/acl", (string path, IAclBackend b) => b.GetAcl(path));
 api.MapPost("/change", (ChangeRequest req, IAclBackend b) => b.Change(req, Environment.UserName));
-api.MapPost("/names", async (NamesRequest req, DirectoryService dir, CancellationToken ct) => await dir.NamesAsync(req.Sids ?? [], ct));
+api.MapPost("/names", async (NamesRequest req, DirectoryService dir, CancellationToken ct) =>
+{
+    var (names, error) = await dir.NamesAsync(req.Sids ?? [], ct);
+    return new { names, error };
+});
 api.MapGet("/directory/search", async (string q, DirectoryService dir, CancellationToken ct) => await dir.SearchAsync(q, ct));
 
 app.UseDefaultFiles();

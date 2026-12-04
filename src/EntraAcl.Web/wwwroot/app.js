@@ -118,8 +118,10 @@ async function loadNames() {
   const sids = [...new Set(state.acl.aces.map((a) => a.sid).filter(Boolean))];
   if (!sids.length) return;
   try {
-    state.names = await api('/api/names', { method: 'POST', body: { sids } });
+    const r = await api('/api/names', { method: 'POST', body: { sids } });
+    state.names = r.names || {};
     renderAcl();
+    if (r.error) banner('Some names could not be resolved: ' + r.error, true);
   } catch (e) { banner('Name lookup unavailable: ' + e.message, true); }
 }
 

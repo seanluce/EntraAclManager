@@ -101,34 +101,39 @@ public sealed class DirectoryService
         return items;
     }
 
-    /// <summary>Display names for SIDs. Unresolvable SIDs are simply absent from the result.</summary>
-    public async Task<Dictionary<string, string>> NamesAsync(IEnumerable<string> sids, CancellationToken ct)
+    /// <summary>
+    /// Display names for SIDs. Windows-translatable SIDs (CREATOR OWNER, SYSTEM, BUILTIN\\...) always resolve locally.
+    /// A Graph failure for cloud SIDs never discards the names already found; it is reported in <c>Error</c>.
+    /// </summary>
+    public async Task<(Dictionary<string, string> Names, string? Error)> NamesAsync(IEnumerable<string> sids, CancellationToken ct)
     {
         var result = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        string? error = null;
+        var graphFailed = false;
         foreach (var sid in sids.Distinct(StringComparer.OrdinalIgnoreCase).Take(200))
         {
             try { DaclEditor.ParseSid(sid); } catch { continue; }
             if (_names.TryGetValue(sid, out var cached)) { if (cached is not null) result[sid] = cached; continue; }
             string? name = null;
             if (!DaclEditor.IsEntraCloudSid(sid)) name = Local(sid);
-            else if (GraphEnabled)
+            else if (GraphEnabled && !graphFailed)
             {
                 try { name = await GraphNameAsync(sid, ct); }
-                catch (AclEditException) { throw; }
-                catch (Exception) { /* sign-in cancelled or offline: names are best effort */ }
+                catch (OperationCanceledException) { throw; }
+                catch (Exception ex)
+                {
+                    graphFailed = true;                    // stop retrying Graph in this call; keep what we have
+                    error ??= ex is AclEditException ? ex.Message : "Microsoft Graph lookup failed: " + ex.Message;
+                    continue;                              // failures are not cached, so a retry can succeed
+                }
             }
             _names[sid] = name;
             if (name is not null) result[sid] = name;
         }
-        return result;
+        return (result, error);
     }
 
-    private static string? Local(string sid)
-    {
-        if (!OperatingSystem.IsWindows()) return null;
-        try { return new SecurityIdentifier(sid).Translate(typeof(NTAccount)).Value; }
-        catch { return null; }
-    }
+    private static string? Local(string sid) => OperatingSystem.IsWindows() ? LocalSidNames.Translate(sid) : null;
 
     // Entra cloud SIDs (S-1-12-1-a-b-c-d) carry the object ID as four little-endian UInt32 values.
     // The result is only trusted after Graph's securityIdentifier matches exactly.
