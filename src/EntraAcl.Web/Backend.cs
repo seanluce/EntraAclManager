@@ -38,6 +38,7 @@ public interface IAclBackend
     IReadOnlyList<ChildDto> Children(string path);
     AclDto GetAcl(string path);
     ChangeResult Change(ChangeRequest request, string user);
+    IReadOnlyList<AuditRecord> Audit(int limit);
 }
 
 internal static class Describe
@@ -193,11 +194,13 @@ public sealed class WindowsBackend(AclStore store, string auditLog, AuditSink si
         return AccessMasks.ForWrite(rights & ~AccessMasks.Synchronize, type);
     }
 
+    public IReadOnlyList<AuditRecord> Audit(int limit) => AuditLogReader.Read(auditLog, limit);
+
     private void Audit(string user, string path, ChangeRequest req, IReadOnlyList<string> added, IReadOnlyList<string> removed, string before, string after)
     {
         try
         {
-            var line = JsonSerializer.Serialize(new { utc = DateTime.UtcNow, user, path, kind = req.Kind, sid = req.Sid, added = added.Count, removed = removed.Count });
+            var line = JsonSerializer.Serialize(new { utc = DateTime.UtcNow, user, path, kind = req.Kind, sid = req.Sid, added, removed });
             File.AppendAllText(auditLog, line + Environment.NewLine);
         }
         catch { /* never fail a change because the audit file is unwritable; the backup already exists */ }
@@ -260,6 +263,14 @@ public sealed class DemoBackend : IAclBackend
     private static AceDto Fake(int i, string sid, string type, uint mask, string applies) => new(
         i, sid, type, type == "Allow" ? "AccessAllowed" : "AccessDenied", $"0x{mask:X8}", AccessMasks.RightsText(mask), applies,
         false, AccessMasks.IsSpecial(mask), DaclEditor.IsEntraCloudSid(sid), AccessMasks.Basic(mask), $"demo-{i}");
+
+    public IReadOnlyList<AuditRecord> Audit(int limit) =>
+    [
+        new(DateTime.UtcNow.AddMinutes(-5), "demo-admin", @"\\demo-server.example.com\share\Finance", "add", Group,
+            ["Allow Modify (ThisFolderSubfoldersAndFiles) - " + Group], [], 1, 0),
+        new(DateTime.UtcNow.AddHours(-3), "demo-admin", @"\\demo-server.example.com\share\HR", "remove", Group,
+            [], ["Allow Read (ThisFolderOnly) - " + Group], 0, 1),
+    ];
 
     public ChangeResult Change(ChangeRequest request, string user) =>
         throw new AclEditException("Demo mode is read-only. Run on Windows without --demo to change permissions.");

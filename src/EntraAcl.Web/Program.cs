@@ -124,6 +124,7 @@ api.MapGet("/directory/account", async (DirectoryService dir, CancellationToken 
     return new { account, source };
 });
 api.MapGet("/children", (string path, IAclBackend b) => b.Children(path));
+api.MapGet("/audit", (IAclBackend b, int? limit) => new { records = b.Audit(limit ?? 200), remote = auditSink.Enabled, pending = auditSink.PendingCount(), error = auditSink.LastError });
 api.MapGet("/acl", (string path, IAclBackend b) => b.GetAcl(path));
 api.MapPost("/change", (ChangeRequest req, IAclBackend b) => b.Change(req, Environment.UserName));
 api.MapPost("/names", async (NamesRequest req, DirectoryService dir, CancellationToken ct) =>

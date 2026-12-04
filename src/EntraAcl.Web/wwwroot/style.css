@@ -63,3 +63,10 @@ header h1 small { font-size:11px; font-weight:400; color:var(--muted); display:b
 #volSelect { max-width:260px; padding:6px 8px; border:1px solid #8a8886; border-radius:4px; font:inherit; }
 #allVolWrap { white-space:nowrap; font-size:12px; }
 #logo { height:32px; width:auto; }
+
+dialog.wide { width:min(1100px, 96vw); }
+.auditbar { display:flex; gap:12px; align-items:center; margin:8px 0; }
+.auditbar input { flex:1; padding:6px 8px; border:1px solid #8a8886; border-radius:4px; font:inherit; }
+.auditwrap { max-height:60vh; overflow:auto; border:1px solid var(--line); border-radius:4px; }
+.auditwrap th { position:sticky; top:0; background:#fff; }
+td.nowrap { white-space:nowrap; } td.wrap { word-break:break-all; }

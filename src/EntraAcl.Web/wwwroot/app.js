@@ -382,6 +382,48 @@ async function refreshAuditBadge() {
   } catch { /* ignore */ }
 }
 
+// ---------- audit log viewer ----------
+async function openAudit() {
+  const dlg = $('auditDlg');
+  showDialog(dlg, el('h3', {}, 'Audit log'), el('p', { class: 'muted' }, 'Loading…'));
+  let data;
+  try { data = await api('/api/audit?limit=500'); }
+  catch (e) { showDialog(dlg, el('h3', {}, 'Audit log'), el('p', { class: 'err' }, e.message), el('div', { class: 'btns' }, el('button', { onclick: () => dlg.close() }, 'Close'))); return; }
+
+  const filter = el('input', { type: 'text', placeholder: 'Filter by user, path, SID or action', 'aria-label': 'Filter', spellcheck: 'false' });
+  const body = el('tbody');
+  const count = el('span', { class: 'muted' });
+  const entryLines = (r) => r.added.length || r.removed.length
+    ? [...r.removed.map((t) => el('div', { class: 'diff rem' }, '− ' + t)), ...r.added.map((t) => el('div', { class: 'diff add' }, '+ ' + t))]
+    : [el('span', { class: 'muted' }, `+${r.addedCount} / −${r.removedCount} entries`)];
+  function draw() {
+    const q = filter.value.trim().toLowerCase();
+    const rows = data.records.filter((r) => !q || [r.user, r.path, r.sid, r.kind].some((v) => (v || '').toLowerCase().includes(q)));
+    count.textContent = `${rows.length} of ${data.records.length} shown (newest first)`;
+    body.replaceChildren(...rows.map((r) => el('tr', {},
+      el('td', { class: 'nowrap' }, r.utc && !r.utc.startsWith('0001') ? new Date(r.utc).toLocaleString() : '–'),
+      el('td', {}, r.user || '–'),
+      el('td', {}, r.kind || '–'),
+      el('td', { class: 'wrap' }, r.path || '–', r.sid ? el('div', { class: 'sid' }, r.sid) : null),
+      el('td', {}, entryLines(r)))));
+    if (!rows.length) body.replaceChildren(el('tr', {}, el('td', { colspan: 5, class: 'muted' }, data.records.length ? 'No matching entries.' : 'No changes have been recorded yet.')));
+  }
+  filter.addEventListener('input', draw);
+  draw();
+
+  const remote = !data.remote ? 'Azure Monitor Logs: not configured (this list is the local file only).'
+    : data.error ? 'Azure Monitor Logs: upload problem. ' + data.error + ` (${data.pending} waiting)`
+    : data.pending > 0 ? `Azure Monitor Logs: ${data.pending} record(s) waiting to upload.` : 'Azure Monitor Logs: up to date.';
+  showDialog(dlg,
+    el('h3', {}, 'Audit log'),
+    el('div', { class: data.remote && data.error ? 'warn' : 'muted' }, remote),
+    el('div', { class: 'auditbar' }, filter, count),
+    el('div', { class: 'auditwrap' }, el('table', {},
+      el('thead', {}, el('tr', {}, ['When', 'User', 'Action', 'Path', 'Changes'].map((h) => el('th', {}, h)))), body)),
+    el('div', { class: 'btns' }, el('button', { onclick: () => dlg.close() }, 'Close')));
+}
+$('auditBtn').addEventListener('click', () => openAudit().catch((e) => banner(e.message)));
+
 (async function init() {
   try {
     state.info = await api('/api/info');

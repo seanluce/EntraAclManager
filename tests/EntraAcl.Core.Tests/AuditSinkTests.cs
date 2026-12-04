@@ -113,3 +113,33 @@ public class AuditSinkTests : IDisposable
         Assert.Contains("sign-in", s.LastError);
     }
 }
+
+public class AuditLogReaderTests
+{
+    [Fact]
+    public void Reads_new_and_old_formats_newest_first_and_skips_damaged_lines()
+    {
+        var f = Path.GetTempFileName();
+        try
+        {
+            File.WriteAllLines(f,
+            [
+                "{\"utc\":\"2026-12-04T10:00:00Z\",\"user\":\"a\",\"path\":\"\\\\\\\\s\\\\x\",\"kind\":\"add\",\"sid\":\"S-1-1-0\",\"added\":2,\"removed\":0}",
+                "not json",
+                "{\"utc\":\"2026-12-04T11:00:00Z\",\"user\":\"b\",\"kind\":\"remove\",\"added\":[],\"removed\":[\"Allow Read - S-1-1-0\"]}",
+            ]);
+            var r = AuditLogReader.Read(f);
+            Assert.Equal(2, r.Count);
+            Assert.Equal("b", r[0].User);
+            Assert.Equal(["Allow Read - S-1-1-0"], r[0].Removed);
+            Assert.Equal(1, r[0].RemovedCount);
+            Assert.Equal(2, r[1].AddedCount);
+            Assert.Empty(r[1].Added);
+            Assert.Single(AuditLogReader.Read(f, 1));
+        }
+        finally { File.Delete(f); }
+    }
+
+    [Fact]
+    public void Missing_file_is_an_empty_log() => Assert.Empty(AuditLogReader.Read(Path.Combine(Path.GetTempPath(), "nope-" + Guid.NewGuid() + ".log")));
+}
