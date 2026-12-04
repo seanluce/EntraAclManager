@@ -55,17 +55,38 @@ How it behaves: each record is queued in `audit-pending.jsonl` first, uploaded i
 
 This is an accountability record, not enforcement: an administrator with local rights could run a modified build. The storage side remains the authoritative source of who accessed what.
 
-One-time setup (Azure CLI; replace the placeholders):
+One-time setup (Azure CLI; replace the placeholders). These steps were exercised end to end against a real workspace; new data takes a few minutes to appear in queries.
 
 ```bash
 az monitor log-analytics workspace table create -g <rg> --workspace-name <workspace> -n EntraAclAudit_CL \
   --columns TimeGenerated=datetime Computer=string WindowsUser=string Path=string Kind=string Sid=string \
             Added=dynamic Removed=dynamic BeforeSddl=string AfterSddl=string
 az monitor data-collection endpoint create -g <rg> -n entraacl-dce -l <region> --public-network-access Enabled
-# Create a data collection rule with stream Custom-EntraAclAudit_CL -> workspace table Custom-EntraAclAudit_CL
-# (portal: Monitor > Data Collection Rules > Create, or az monitor data-collection rule create with a stream-declaration JSON).
-# Then let each admin who runs the app send data to the rule:
-az role assignment create --assignee <user-or-group> --role "Monitoring Metrics Publisher" --scope <dcr-resource-id>
+az monitor data-collection endpoint show -g <rg> -n entraacl-dce --query logsIngestion.endpoint -o tsv   # -> Endpoint setting
+```
+
+Save this as `dcr.json` (fill in the three IDs: `az monitor log-analytics workspace show ... --query id`, and the endpoint's `id`), then create the rule and let each admin who runs the app send to it:
+
+```json
+{
+  "location": "<region>",
+  "properties": {
+    "dataCollectionEndpointId": "<dce-resource-id>",
+    "streamDeclarations": { "Custom-EntraAclAudit_CL": { "columns": [
+      {"name":"TimeGenerated","type":"datetime"},{"name":"Computer","type":"string"},{"name":"WindowsUser","type":"string"},
+      {"name":"Path","type":"string"},{"name":"Kind","type":"string"},{"name":"Sid","type":"string"},
+      {"name":"Added","type":"dynamic"},{"name":"Removed","type":"dynamic"},{"name":"BeforeSddl","type":"string"},{"name":"AfterSddl","type":"string"} ] } },
+    "destinations": { "logAnalytics": [ { "workspaceResourceId": "<workspace-resource-id>", "name": "law" } ] },
+    "dataFlows": [ { "streams": ["Custom-EntraAclAudit_CL"], "destinations": ["law"], "transformKql": "source", "outputStream": "Custom-EntraAclAudit_CL" } ]
+  }
+}
+```
+
+```bash
+az monitor data-collection rule create -g <rg> -n entraacl-dcr --rule-file dcr.json
+az monitor data-collection rule show -g <rg> -n entraacl-dcr --query immutableId -o tsv            # -> DcrImmutableId setting
+az role assignment create --assignee-object-id <user-or-group-object-id> --assignee-principal-type User \
+  --role "Monitoring Metrics Publisher" --scope <dcr-resource-id>
 ```
 
 Then set (in `appsettings.json` or as `--Audit:LogAnalytics:Endpoint=...` arguments):

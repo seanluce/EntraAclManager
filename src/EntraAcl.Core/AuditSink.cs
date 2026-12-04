@@ -97,7 +97,8 @@ public sealed class AuditSink : IDisposable
 
                 if (resp.IsSuccessStatusCode) { Drop(batch.Length, rejected: false); continue; }
                 var body = await resp.Content.ReadAsStringAsync(ct);
-                if (resp.StatusCode == HttpStatusCode.BadRequest)
+                // InvalidStream/InvalidDataCollectionRule are setup mistakes, not bad records: keep the queue so a corrected setting can drain it.
+                if (resp.StatusCode == HttpStatusCode.BadRequest && !body.Contains("InvalidStream", StringComparison.OrdinalIgnoreCase))
                 {
                     // The service will never accept these (schema mismatch, malformed JSON). Park them so they cannot block the queue.
                     Drop(batch.Length, rejected: true);

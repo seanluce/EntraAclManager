@@ -90,6 +90,19 @@ public class AuditSinkTests : IDisposable
     }
 
     [Fact]
+    public async Task Wrong_stream_name_keeps_records_queued()
+    {
+        var h = new Handler((_, _) => new HttpResponseMessage(HttpStatusCode.BadRequest)
+            { Content = new StringContent("{\"error\":{\"code\":\"InvalidStream\"}}", Encoding.UTF8) });
+        var s = Sink(h);
+        s.Enqueue("{\"a\":1}", flushNow: false);
+        await s.FlushAsync(default);
+        Assert.Equal(1, s.PendingCount());
+        Assert.Contains("InvalidStream", s.LastError);
+        Assert.False(File.Exists(Path.Combine(_dir, "audit-rejected.jsonl")));
+    }
+
+    [Fact]
     public async Task Token_failure_is_reported_and_never_thrown()
     {
         var h = new Handler((_, _) => new HttpResponseMessage(HttpStatusCode.NoContent));
