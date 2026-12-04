@@ -247,11 +247,42 @@ public static partial class DaclEditor
     /// </summary>
     public static EditResult SetInheritance(string sddl, bool protect, bool keepInherited, bool isContainer = true)
     {
-        var (sd, _) = Load(sddl, isContainer);
+        _ = Load(sddl, isContainer);   // validates: parseable, not NULL, canonical
         if (IsProtected(sddl) == protect)
             return new EditResult(sddl, false, protect ? "Inheritance is already disabled." : "Inheritance is already enabled.");
-        sd.SetDiscretionaryAclProtection(protect, protect && keepInherited);
-        var updated = sd.GetSddlForm(AccessControlSections.Access);
+
+        var raw = new RawSecurityDescriptor(sddl);
+        var src = raw.DiscretionaryAcl!;
+        var aces = new List<GenericAce>();
+        foreach (GenericAce original in src)
+        {
+            var inherited = ((int)original.AceFlags & (int)AceFlags.Inherited) != 0;
+            if (protect && inherited)
+            {
+                if (!keepInherited) continue;                       // drop inherited entries
+                var copy = original.Copy();                         // keep them, as explicit entries
+                copy.AceFlags = (AceFlags)((int)copy.AceFlags & ~(int)AceFlags.Inherited);
+                aces.Add(copy);
+            }
+            else aces.Add(original);
+        }
+        // Converting inherited entries to explicit ones can leave a Deny after an Allow. Restore canonical
+        // order (all Deny before all Allow, stable) when only plain Allow/Deny entries are present.
+        if (protect && keepInherited &&
+            aces.All(a => a.AceType is System.Security.AccessControl.AceType.AccessAllowed or System.Security.AccessControl.AceType.AccessDenied))
+        {
+            aces = aces.Select((a, idx) => (a, idx))
+                .OrderBy(t => t.a.AceType == System.Security.AccessControl.AceType.AccessDenied ? 0 : 1)
+                .ThenBy(t => t.idx)
+                .Select(t => t.a).ToList();
+        }
+        var acl = new RawAcl(src.Revision, aces.Count);
+        for (var k = 0; k < aces.Count; k++) acl.InsertAce(k, aces[k]);
+        var flags = protect
+            ? raw.ControlFlags | ControlFlags.DiscretionaryAclProtected
+            : raw.ControlFlags & ~ControlFlags.DiscretionaryAclProtected;
+        var rebuilt = new RawSecurityDescriptor(flags, null, null, null, acl);
+        var updated = rebuilt.GetSddlForm(AccessControlSections.Access);
         return new EditResult(updated, updated != sddl);
     }
 }

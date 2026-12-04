@@ -12,8 +12,10 @@ public class DaclEditorTests
 
     private static uint ModifyAllow => AccessMasks.ForWrite(AccessMasks.Modify & ~AccessMasks.Synchronize, AccessType.Allow);
 
-    private static IReadOnlyList<AceInfo> Explicit(string sddl, string sid) =>
-        DaclEditor.Parse(sddl).Where(a => a.Sid == sid && !a.IsInherited).ToList();
+    private static IReadOnlyList<AceInfo> Explicit(string sddl, string sid, bool isContainer = true) =>
+        DaclEditor.Parse(sddl, isContainer).Where(a => a.Sid == sid && !a.IsInherited).ToList();
+
+    private static uint ReadAllow => AccessMasks.ForWrite(AccessMasks.Read & ~AccessMasks.Synchronize, AccessType.Allow);
 
     [WindowsFact]
     public void Add_group_modify_writes_expected_explicit_ace()
@@ -76,6 +78,15 @@ public class DaclEditorTests
     }
 
     [WindowsFact]
+    public void Overlapping_scopes_with_the_same_rights_are_merged_into_the_broader_entry()
+    {
+        var a = DaclEditor.Add(Base, Group, ModifyAllow, AccessType.Allow, AppliesTo.ThisFolderSubfoldersAndFiles);
+        var b = DaclEditor.Add(a.Sddl, Group, ModifyAllow, AccessType.Allow, AppliesTo.ThisFolderOnly);
+        var ace = Assert.Single(Explicit(b.Sddl, Group));
+        Assert.Equal("ThisFolderSubfoldersAndFiles", ace.AppliesTo);
+    }
+
+    [WindowsFact]
     public void Replace_swaps_the_explicit_aces_of_the_same_type()
     {
         var a = DaclEditor.Add(Base, Group, ModifyAllow, AccessType.Allow, AppliesTo.ThisFolderSubfoldersAndFiles);
@@ -111,7 +122,7 @@ public class DaclEditorTests
     {
         var withInherited = "D:AI(A;OICI;FA;;;BA)(A;ID;0x1301bf;;;" + Group + ")";
         var a = DaclEditor.Add(withInherited, Group, ModifyAllow, AccessType.Allow, AppliesTo.ThisFolderOnly);
-        var b = DaclEditor.Add(a.Sddl, Group, ModifyAllow, AccessType.Allow, AppliesTo.ThisFolderSubfoldersAndFiles);
+        var b = DaclEditor.Add(a.Sddl, Group, ReadAllow, AccessType.Allow, AppliesTo.ThisFolderSubfoldersAndFiles);
         var r = DaclEditor.RemoveExplicit(b.Sddl, Group);
         Assert.Equal(2, r.Removed);
         Assert.Equal(1, r.InheritedRemaining);
@@ -134,7 +145,7 @@ public class DaclEditorTests
     public void RemoveSpecific_removes_only_the_matching_row()
     {
         var a = DaclEditor.Add(Base, Group, ModifyAllow, AccessType.Allow, AppliesTo.ThisFolderOnly);
-        var b = DaclEditor.Add(a.Sddl, Group, ModifyAllow, AccessType.Allow, AppliesTo.ThisFolderSubfoldersAndFiles);
+        var b = DaclEditor.Add(a.Sddl, Group, ReadAllow, AccessType.Allow, AppliesTo.ThisFolderSubfoldersAndFiles);
         var rows = Explicit(b.Sddl, Group);
         Assert.Equal(2, rows.Count);
         var target = rows.Single(x => x.AppliesTo == "ThisFolderOnly");
@@ -215,7 +226,7 @@ public class DaclEditorTests
     public void Files_ignore_inheritance_scope()
     {
         var r = DaclEditor.Add("D:PAI(A;;FA;;;BA)", Group, ModifyAllow, AccessType.Allow, AppliesTo.FilesOnly, isContainer: false);
-        var ace = Assert.Single(Explicit(r.Sddl, Group));
+        var ace = Assert.Single(Explicit(r.Sddl, Group, isContainer: false));
         Assert.Equal(InheritanceFlags.None, ace.Inheritance);
         Assert.Equal("ThisObjectOnly", ace.AppliesTo);
     }
