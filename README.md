@@ -1,5 +1,7 @@
 # Entra ACL Manager
 
+*Manage NTFS permissions for Microsoft Entra cloud-only users and groups on Azure NetApp Files SMB volumes.*
+
 A local web app for browsing a UNC file tree and editing NTFS permissions for Microsoft Entra cloud-only
 users and groups, the same way as the EntraCloudAcl PowerShell module: the SID is written straight into the
 DACL, so Windows never has to translate it to a name.
@@ -8,7 +10,7 @@ DACL, so Windows never has to translate it to a name.
 
     dotnet run --project src/EntraAcl.Web
 
-Open the link printed in the console (it contains a one-time launch token). Connect to shares by FQDN.
+Or run the published `EntraAclManager.exe`. Open the link printed in the console (it contains a one-time launch token). Connect to shares by FQDN.
 `--demo` starts read-only sample data on any OS (the real engine needs Windows).
 
 ## How it stays safe
@@ -33,3 +35,6 @@ If both are set, Azure CLI mode wins. Set values in `appsettings.json` or with `
 ## Status
 Core engine tests need Windows (`dotnet test`; CI runs on windows-latest). Not yet verified on a real
 ANF / Entra Kerberos volume. Graph lookups are untested against a tenant.
+
+## Disclaimer
+Independent community project. Not affiliated with, endorsed by, or supported by Microsoft or NetApp. Azure NetApp Files is referenced only to describe what the tool works with.

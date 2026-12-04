@@ -57,3 +57,4 @@ legend { color:var(--muted); padding:0 4px; }
 .pick li:hover { background:var(--chip); }
 
 .badge.info { background:#eff6fc; color:#0b3a60; }
+header h1 small { font-size:11px; font-weight:400; color:var(--muted); display:block; }

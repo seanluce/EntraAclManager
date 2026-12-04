@@ -6,6 +6,8 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <NoWarn>$(NoWarn);CA1416</NoWarn>
+    <AssemblyName>EntraAclManager</AssemblyName>
+    <Product>Entra ACL Manager</Product>
   </PropertyGroup>
 
   <ItemGroup>
