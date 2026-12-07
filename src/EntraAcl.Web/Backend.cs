@@ -11,7 +11,7 @@ public sealed record AceDto(
     int Index, string? Sid, string? Type, string RawType, string Mask, string RightsText, string AppliesTo,
     bool IsInherited, bool IsSpecial, bool IsEntraCloudSid, BasicRights Basic, string AceSddl);
 
-public sealed record AclDto(string Path, string Name, bool IsContainer, string? Owner, bool IsProtected, string Sddl, IReadOnlyList<AceDto> Aces);
+public sealed record AclDto(string Path, string Name, bool IsContainer, string? Owner, bool IsProtected, string Sddl, IReadOnlyList<AceDto> Aces, string? ReadScript = null);
 
 /// <summary>One requested change. Rows are referenced by their ACE SDDL, re-resolved against the current DACL on the server.</summary>
 public sealed record ChangeRequest(
@@ -31,7 +31,7 @@ public sealed record ChangeRequest(
 
 public sealed record ChangeResult(
     bool Changed, bool Applied, string? Reason, IReadOnlyList<string> Warnings, bool RequiresAcknowledgement,
-    IReadOnlyList<string> Added, IReadOnlyList<string> Removed, AclDto? Acl);
+    IReadOnlyList<string> Added, IReadOnlyList<string> Removed, AclDto? Acl, string? Script = null);
 
 public interface IAclBackend
 {
@@ -78,7 +78,7 @@ public sealed class WindowsBackend(AclStore store, string auditLog, AuditSink si
         try { owner = store.ReadOwner(full); } catch { /* owner is display-only */ }
         var name = Path.GetFileName(full.TrimEnd('\\')) is { Length: > 0 } n ? n : full;
         return new AclDto(full, name, isContainer, owner, DaclEditor.IsProtected(sddl), sddl,
-            DaclEditor.Parse(sddl, isContainer).Select(Describe.Dto).ToList());
+            DaclEditor.Parse(sddl, isContainer).Select(Describe.Dto).ToList(), ManualCommands.Read(full, isContainer));
     }
 
     public ChangeResult Change(ChangeRequest req, string user)
@@ -109,14 +109,15 @@ public sealed class WindowsBackend(AclStore store, string auditLog, AuditSink si
         var added = after.Where(a => before.All(b => b.AceSddl != a.AceSddl)).Select(a => Describe.Ace(a)).ToList();
         var removed = before.Where(b => after.All(a => a.AceSddl != b.AceSddl)).Select(a => Describe.Ace(a)).ToList();
 
+        var script = ManualCommands.Write(full, isContainer, current, result.Sddl);
         if (req.DryRun)
-            return new ChangeResult(true, false, null, warnings, warnings.Count > 0, added, removed, null);
+            return new ChangeResult(true, false, null, warnings, warnings.Count > 0, added, removed, null, script);
         if (warnings.Count > 0 && !req.AcknowledgeWarnings)
-            return new ChangeResult(true, false, "Acknowledge the warnings to apply this change.", warnings, true, added, removed, null);
+            return new ChangeResult(true, false, "Acknowledge the warnings to apply this change.", warnings, true, added, removed, null, script);
 
         warnings.AddRange(store.Write(full, current, result.Sddl));
         Audit(user, full, req, added, removed, current, result.Sddl);
-        return new ChangeResult(true, true, null, warnings, false, added, removed, GetAcl(full));
+        return new ChangeResult(true, true, null, warnings, false, added, removed, GetAcl(full), script);
     }
 
     private static EditResult Edit(string current, IReadOnlyList<AceInfo> rows, ChangeRequest req, bool isContainer)
@@ -257,7 +258,7 @@ public sealed class DemoBackend : IAclBackend
             Fake(6, "S-1-5-32-545", "Deny", 0x2, "FilesOnly"),
         };
         var name = path.TrimEnd('\\').Split('\\').Last();
-        return new AclDto(path, name, isContainer, "NT AUTHORITY\\SYSTEM", true, Sddl, aces);
+        return new AclDto(path, name, isContainer, "NT AUTHORITY\\SYSTEM", true, Sddl, aces, ManualCommands.Read(path, isContainer));
     }
 
     private static AceDto Fake(int i, string sid, string type, uint mask, string applies) => new(

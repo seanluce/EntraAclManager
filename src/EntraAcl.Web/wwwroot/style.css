@@ -70,3 +70,7 @@ dialog.wide { width:min(1100px, 96vw); }
 .auditwrap { max-height:60vh; overflow:auto; border:1px solid var(--line); border-radius:4px; }
 .auditwrap th { position:sticky; top:0; background:#fff; }
 td.nowrap { white-space:nowrap; } td.wrap { word-break:break-all; }
+
+details.manual { margin:10px 0; }
+details.manual summary { cursor:pointer; color:var(--accent); }
+pre.script { font:12.5px/1.45 Consolas, monospace; background:#f3f2f1; border:1px solid var(--line); border-radius:4px; padding:8px 10px; max-height:260px; overflow:auto; white-space:pre-wrap; word-break:break-all; }

@@ -128,6 +128,20 @@ async function loadNames() {
 const mark = (ace, on) =>
   on ? el('span', { class: ace.type === 'Deny' ? 'deny' : 'allow' }, (ace.type === 'Deny' ? '✕ ' : '✓ ') + (ace.type || '')) : el('span', { class: 'muted' }, 'Not set');
 
+// A collapsed, copyable PowerShell block: the same operation done by hand.
+function scriptBlock(summary, script, note) {
+  if (!script) return null;
+  const copy = el('button', { type: 'button' }, 'Copy');
+  copy.addEventListener('click', async () => {
+    try { await navigator.clipboard.writeText(script); copy.textContent = 'Copied'; }
+    catch { const r = document.createRange(); r.selectNodeContents(pre); getSelection().removeAllRanges(); getSelection().addRange(r); copy.textContent = 'Press Ctrl+C'; }
+    setTimeout(() => { copy.textContent = 'Copy'; }, 2000);
+  });
+  const pre = el('pre', { class: 'script' }, script);
+  return el('details', { class: 'manual' }, el('summary', {}, summary),
+    note ? el('p', { class: 'muted' }, note) : null, pre, el('div', {}, copy));
+}
+
 function renderAcl() {
   const acl = state.acl;
   const panel = $('panel');
@@ -167,6 +181,8 @@ function renderAcl() {
       el('button', { disabled: !canEdit, onclick: () => openEdit(null, '') }, '＋ Add Security ID'),
       el('button', { disabled: !canEdit, onclick: openInheritance }, 'Manage inheritance'),
       el('button', { onclick: () => selectPath(acl.path) }, '↻ Reload')),
+    scriptBlock('Run it manually: read these permissions (PowerShell)', acl.readScript,
+      'The app reads the DACL with these .NET calls, as the signed-in Windows user.'),
     el('table', {},
       el('thead', {}, el('tr', {}, ['User/group', 'Full control', 'Modify', 'Read & execute', 'Read', 'Write', 'Inherited', 'Applies to', ''].map((h) => el('th', {}, h)))),
       el('tbody', {}, rows)),
@@ -329,6 +345,8 @@ async function preview(body, closeFirst) {
     res.added.map((t) => el('div', { class: 'diff add' }, '+ ' + t)),
     !res.added.length && !res.removed.length ? el('p', {}, 'Inheritance settings change; inherited entries are recalculated by Windows after the write.') : null,
     res.warnings.map((w) => el('div', { class: 'warn' }, '⚠ ' + w)),
+    scriptBlock('Run it manually: PowerShell equivalent of this change', res.script,
+      'Applying here and running this script do the same thing: check the DACL is unchanged, save a backup, write the new DACL, print the result. Do one or the other, not both.'),
     res.warnings.length ? el('label', {}, ack, ' I understand and want to apply this change') : null,
     el('p', { class: 'muted' }, 'The current permissions are saved to a local backup before they are changed.'),
     err,
