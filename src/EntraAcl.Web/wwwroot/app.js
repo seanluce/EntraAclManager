@@ -200,20 +200,32 @@ function openPicker() {
   const input = el('input', { type: 'text', placeholder: 'Search groups and users by name or UPN', 'aria-label': 'Search' });
   const list = el('ul', { class: 'pick' });
   const err = el('div', { class: 'err' });
-  let timer;
+  const spin = el('span', { class: 'spinner', hidden: true, 'aria-hidden': 'true' });
+  const msg = el('span', {}, 'Type at least 2 characters to search Microsoft Entra ID.');
+  const status = el('div', { class: 'pickstatus muted', 'aria-live': 'polite' }, spin, msg);
+  let timer, seq = 0;
+  const show = (text, busy = false) => { msg.textContent = text; spin.hidden = !busy; };
   input.addEventListener('input', () => {
     clearTimeout(timer);
+    const q = input.value.trim();
+    const mine = ++seq;                     // a slower, older response must never overwrite a newer one
+    err.textContent = '';
+    if (q.length < 2) { list.replaceChildren(); show('Type at least 2 characters to search Microsoft Entra ID.'); return; }
+    show('Searching Microsoft Entra ID…', true);
     timer = setTimeout(async () => {
-      err.textContent = '';
       try {
-        const items = await api('/api/directory/search?q=' + encodeURIComponent(input.value));
+        const items = await api('/api/directory/search?q=' + encodeURIComponent(q));
+        if (mine !== seq) return;
         list.replaceChildren(...items.map((i) => el('li', { onclick: () => { $('pickDlg').close(); openEdit(null, i.sid, i.displayName); } },
           `${i.kind}: ${i.displayName}`, i.userPrincipalName ? ` <${i.userPrincipalName}>` : '', el('div', { class: 'sid' }, i.sid))));
-        if (!items.length && input.value.trim().length >= 2) list.replaceChildren(el('li', { class: 'muted' }, 'No matches'));
-      } catch (e) { err.textContent = e.message; }
+        show(items.length ? `${items.length} result${items.length === 1 ? '' : 's'} for “${q}”. Select one to continue.` : `No users or groups found for “${q}”.`);
+      } catch (e) {
+        if (mine !== seq) return;
+        list.replaceChildren(); show(''); err.textContent = e.message;
+      }
     }, 350);
   });
-  showDialog($('pickDlg'), el('h3', {}, 'Add Entra user/group'), input, list, err,
+  showDialog($('pickDlg'), el('h3', {}, 'Add Entra user/group'), input, status, list, err,
     el('div', { class: 'btns' }, el('button', { onclick: () => $('pickDlg').close() }, 'Cancel')));
   input.focus();
 }
