@@ -47,7 +47,7 @@ const APPLIES_TEXT = Object.fromEntries(APPLIES.map(([k, v]) => [k, v]));
 APPLIES_TEXT.ThisObjectOnly = 'This file';
 const appliesText = (a) => APPLIES_TEXT[a] || a;
 
-const state = { info: {}, acl: null, names: {}, selected: null };
+const state = { info: {}, acl: null, names: {}, selected: null, selectedNode: null, rootNode: null };
 
 function banner(msg, info = false) {
   const b = $('banner');
@@ -63,7 +63,7 @@ function makeNode(name, path) {
   const tw = el('span', { class: 'tw' }, '▸');
   const label = el('span', { class: 'name', title: path }, name);
   const row = el('div', { class: 'row' }, tw, label);
-  const node = el('div', { class: 'node' }, row, kids);
+  const node = el('div', { class: 'node', 'data-path': path }, row, kids);
   let loaded = false;
 
   async function toggle(force) {
@@ -79,10 +79,29 @@ function makeNode(name, path) {
     kids.hidden = !open;
     tw.textContent = open ? '▾' : '▸';
   }
+  // Re-list this folder (and, when deep, every expanded folder below it). Existing nodes keep their open/closed state;
+  // new folders appear, folders that no longer exist disappear.
+  async function refresh(deep) {
+    if (!loaded) return;
+    const shown = tw.textContent;
+    tw.textContent = '…';
+    try {
+      const children = (await api('/api/children?path=' + encodeURIComponent(path))).filter((c) => c.isDirectory);
+      const old = new Map([...kids.children].map((n) => [n.dataset.path, n]));
+      const next = children.map((c) => old.get(c.path) ?? makeNode(c.name, c.path));
+      kids.replaceChildren(...next);
+      if (deep) await Promise.all(next.filter((n) => n.isLoaded()).map((n) => n.refresh(true)));
+    } catch (e) { banner(e.message); }
+    tw.textContent = kids.hidden ? '▸' : '▾';
+    if (shown === '…') tw.textContent = '…';
+  }
+  node.refresh = refresh;
+  node.isLoaded = () => loaded;
   tw.addEventListener('click', (ev) => { ev.stopPropagation(); toggle(); });
   row.addEventListener('click', () => {
     document.querySelectorAll('#tree .row.sel').forEach((r) => r.classList.remove('sel'));
     row.classList.add('sel');
+    state.selectedNode = node;
     toggle(true);
     selectPath(path);
   });
@@ -95,11 +114,26 @@ async function browse(path) {
   const tree = $('tree');
   tree.replaceChildren();
   const root = makeNode(path, path);
+  state.rootNode = state.selectedNode = root;
   tree.append(root);
+  $('treeRefreshSel').disabled = $('treeRefreshAll').disabled = false;
   await root.expand();
   root.querySelector('.row').classList.add('sel');
   selectPath(path);
 }
+
+async function refreshTree(all) {
+  const node = all ? state.rootNode : state.selectedNode;
+  if (!node) return;
+  const btns = [$('treeRefreshSel'), $('treeRefreshAll')];
+  btns.forEach((b) => { b.disabled = true; });
+  try {
+    banner('');
+    if (!node.isLoaded()) await node.expand(); else await node.refresh(all);
+  } finally { btns.forEach((b) => { b.disabled = false; }); }
+}
+$('treeRefreshSel').addEventListener('click', () => refreshTree(false));
+$('treeRefreshAll').addEventListener('click', () => refreshTree(true));
 
 // ---------- ACL panel ----------
 async function selectPath(path) {

@@ -23,7 +23,13 @@
 </header>
 <div id="banner" class="banner" hidden></div>
 <main>
-  <nav id="tree" aria-label="Folders"></nav>
+  <div id="treepane">
+    <div class="treebar">
+      <button id="treeRefreshSel" type="button" disabled title="Re-list the folders inside the selected folder">↻ Refresh folder</button>
+      <button id="treeRefreshAll" type="button" disabled title="Re-list every folder you have opened">↻ Refresh all</button>
+    </div>
+    <nav id="tree" aria-label="Folders"></nav>
+  </div>
   <section id="panel">
     <p class="muted">Enter a UNC path above and select a folder to manage its access.</p>
   </section>

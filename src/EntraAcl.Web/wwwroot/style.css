@@ -16,7 +16,10 @@ button.link { border:none; background:none; color:var(--accent); padding:2px 4px
 .banner { padding:8px 16px; background:#fde7e9; color:#5c0b13; border-bottom:1px solid var(--line); }
 .banner.info { background:#eff6fc; color:#0b3a60; }
 main { display:grid; grid-template-columns:320px 1fr; height:calc(100vh - 53px); }
-#tree { overflow:auto; border-right:1px solid var(--line); padding:8px 4px; }
+#treepane { display:flex; flex-direction:column; min-height:0; border-right:1px solid var(--line); }
+.treebar { display:flex; gap:6px; padding:6px 8px; border-bottom:1px solid var(--line); }
+.treebar button { padding:3px 8px; font-size:12.5px; }
+#tree { flex:1; overflow:auto; padding:8px 4px; }
 #panel { overflow:auto; padding:16px 24px; }
 .muted { color:var(--muted); }
 .node { user-select:none; }
