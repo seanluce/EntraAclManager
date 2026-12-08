@@ -31,7 +31,7 @@ public class ManualCommandsTests
 
     [Fact]
     public void Read_script_targets_the_path() =>
-        Assert.Contains("GetAccessControl($item, 'Access').GetSecurityDescriptorSddlForm('Access')", ManualCommands.Read(@"\\srv\share", true));
+        Assert.Contains("(Get-Dacl).GetSecurityDescriptorSddlForm('Access')", ManualCommands.Read(@"\\srv\share", true));
 
     private static string? Find(string exe) =>
         (Environment.GetEnvironmentVariable("PATH") ?? "").Split(Path.PathSeparator)
