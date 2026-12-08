@@ -162,18 +162,79 @@ async function loadNames() {
 const mark = (ace, on) =>
   on ? el('span', { class: ace.type === 'Deny' ? 'deny' : 'allow' }, (ace.type === 'Deny' ? '✕ ' : '✓ ') + (ace.type || '')) : el('span', { class: 'muted' }, 'Not set');
 
-// A collapsed, copyable PowerShell block: the same operation done by hand.
+// ---------- PowerShell display: syntax highlighting + copy ----------
+// A small tokenizer is enough for the scripts this app generates. It builds DOM nodes (never innerHTML) and the
+// concatenated text always equals the input, so what is shown is exactly what is copied.
+const PS_KEYWORDS = new Set(['if', 'else', 'elseif', 'function', 'throw', 'try', 'catch', 'finally', 'foreach', 'for', 'while', 'return', 'param', 'in', 'switch', 'do', 'until', 'break', 'continue']);
+const PS_OPERATORS = new Set(['eq', 'ne', 'gt', 'ge', 'lt', 'le', 'like', 'notlike', 'match', 'notmatch', 'contains', 'notcontains', 'in', 'notin', 'and', 'or', 'not', 'xor', 'is', 'isnot', 'as', 'join', 'split', 'replace', 'f']);
+const PS_TOKENS = [
+  ['comment', /#[^\n]*/y],
+  ['string', /'(?:[^']|'')*'/y],
+  ['string', /"(?:[^"`]|`[\s\S])*"/y],
+  ['type', /\[[A-Za-z_][\w.]*(?:\[\])?\]/y],
+  ['variable', /\$\{[^}]*\}|\$(?:\w+:)?\w+/y],
+  ['operator', /-[A-Za-z]+\b/y],      // refined below: comparison operators vs. parameters
+  ['number', /\b\d+(?:\.\d+)?\b/y],
+  ['word', /[A-Za-z_]\w*(?:-[A-Za-z_]\w*)*/y],
+  ['punct', /::|[(){}\[\];,.|=+*\/!<>]/y],
+  ['space', /\s+/y],
+];
+
+function highlightPowerShell(code) {
+  const frag = document.createDocumentFragment();
+  const push = (cls, text) => frag.append(cls ? el('span', { class: 'ps-' + cls }, text) : document.createTextNode(text));
+  let i = 0, prev = '';
+  while (i < code.length) {
+    let hit = null;
+    for (const [kind, re] of PS_TOKENS) {
+      re.lastIndex = i;
+      const m = re.exec(code);
+      if (m && m.index === i && m[0].length) { hit = [kind, m[0]]; break; }
+    }
+    if (!hit) { push('', code[i]); i += 1; continue; }
+    let [kind, text] = hit;
+    if (kind === 'operator') { const o = text.slice(1).toLowerCase(); kind = PS_OPERATORS.has(o) || PS_OPERATORS.has(o.replace(/^[ci](?=\w)/, '')) ? 'operator' : 'param'; }
+    else if (kind === 'word') {
+      if (prev === '.' || prev === '::') kind = 'member';
+      else if (/^[A-Z][A-Za-z]*-[A-Z]\w*$/.test(text)) kind = 'cmdlet';
+      else if (PS_KEYWORDS.has(text.toLowerCase())) kind = 'keyword';
+      else kind = '';
+    }
+    else if (kind === 'punct' || kind === 'space') kind = '';
+    push(kind, text);
+    if (hit[0] !== 'space') prev = text;
+    i += text.length;
+  }
+  return frag;
+}
+
+const COPY_ICON = '<rect x="5.5" y="5.5" width="8" height="8.5" rx="1.2" fill="none" stroke="currentColor" stroke-width="1.3"/><path d="M10.5 3.5v-.3A1.2 1.2 0 0 0 9.3 2H3.7A1.2 1.2 0 0 0 2.5 3.2v6.6A1.2 1.2 0 0 0 3.7 11h.3" fill="none" stroke="currentColor" stroke-width="1.3"/>';
+const CHECK_ICON = '<path d="M3 8.5l3.2 3.2L13 4.8" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>';
+function svgIcon(inner) {
+  const svg = new DOMParser().parseFromString(
+    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">${inner}</svg>`, 'image/svg+xml').documentElement;
+  return document.importNode(svg, true);
+}
+
+// A collapsed PowerShell block: the same operation done by hand. Code does not wrap (it scrolls sideways);
+// the icon button copies the exact script.
 function scriptBlock(summary, script, note) {
   if (!script) return null;
-  const copy = el('button', { type: 'button' }, 'Copy');
+  const code = el('code', {}, highlightPowerShell(script));
+  const pre = el('pre', { class: 'script', tabindex: '0' }, code);
+  const copy = el('button', { type: 'button', class: 'copybtn', title: 'Copy to clipboard', 'aria-label': 'Copy script to clipboard' }, svgIcon(COPY_ICON));
   copy.addEventListener('click', async () => {
-    try { await navigator.clipboard.writeText(script); copy.textContent = 'Copied'; }
-    catch { const r = document.createRange(); r.selectNodeContents(pre); getSelection().removeAllRanges(); getSelection().addRange(r); copy.textContent = 'Press Ctrl+C'; }
-    setTimeout(() => { copy.textContent = 'Copy'; }, 2000);
+    let ok = true;
+    try { await navigator.clipboard.writeText(script); }
+    catch { ok = false; const r = document.createRange(); r.selectNodeContents(code); getSelection().removeAllRanges(); getSelection().addRange(r); }
+    copy.replaceChildren(svgIcon(ok ? CHECK_ICON : COPY_ICON));
+    copy.title = ok ? 'Copied' : 'Selected: press Ctrl+C';
+    copy.classList.toggle('done', ok);
+    setTimeout(() => { copy.replaceChildren(svgIcon(COPY_ICON)); copy.title = 'Copy to clipboard'; copy.classList.remove('done'); }, 2000);
   });
-  const pre = el('pre', { class: 'script' }, script);
   return el('details', { class: 'manual' }, el('summary', {}, summary),
-    note ? el('p', { class: 'muted' }, note) : null, pre, el('div', {}, copy));
+    note ? el('p', { class: 'muted' }, note) : null,
+    el('div', { class: 'codewrap' }, pre, copy));
 }
 
 function renderAcl() {

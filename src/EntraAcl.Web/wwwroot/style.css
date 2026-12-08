@@ -76,7 +76,14 @@ td.nowrap { white-space:nowrap; } td.wrap { word-break:break-all; }
 
 details.manual { margin:10px 0; }
 details.manual summary { cursor:pointer; color:var(--accent); }
-pre.script { font:12.5px/1.45 Consolas, monospace; background:#f3f2f1; border:1px solid var(--line); border-radius:4px; padding:8px 10px; max-height:260px; overflow:auto; white-space:pre-wrap; word-break:break-all; }
+pre.script { margin:0; font:12.5px/1.5 Consolas, "Cascadia Mono", monospace; background:#fafafa; border:1px solid var(--line); border-radius:4px; padding:10px 40px 10px 12px; max-height:300px; overflow:auto; white-space:pre; word-break:normal; tab-size:4; }
+.codewrap { position:relative; }
+button.copybtn { position:absolute; top:6px; right:6px; padding:4px; line-height:0; border:1px solid var(--line); background:#fff; color:var(--muted); border-radius:4px; }
+button.copybtn:hover:not(:disabled) { color:var(--accent); background:var(--chip); }
+button.copybtn.done { color:var(--ok); }
+.ps-comment { color:#007a33; font-style:italic; } .ps-string { color:#a31515; } .ps-variable { color:#0b5394; }
+.ps-type { color:#1b6e85; } .ps-cmdlet { color:#795e26; font-weight:600; } .ps-keyword { color:#a626a4; }
+.ps-operator { color:#c2410c; } .ps-param { color:#5b5b5b; } .ps-number { color:#098658; } .ps-member { color:#795e26; }
 
 .pickstatus { display:flex; align-items:center; gap:8px; min-height:1.6em; margin-top:6px; }
 .spinner { width:14px; height:14px; border:2px solid var(--line); border-top-color:var(--accent); border-radius:50%; animation:spin .8s linear infinite; flex:none; }
