@@ -49,12 +49,17 @@ const appliesText = (a) => APPLIES_TEXT[a] || a;
 
 const state = { info: {}, acl: null, names: {}, selected: null, selectedNode: null, rootNode: null };
 
-function banner(msg, info = false) {
+let bannerKey = '';
+// key: what the message is about (a folder path). The banner clears itself when that same thing works again,
+// and the × button dismisses it by hand.
+function banner(msg, info = false, key = '') {
   const b = $('banner');
-  b.textContent = msg || '';
+  bannerKey = msg ? key : '';
   b.hidden = !msg;
   b.className = 'banner' + (info ? ' info' : '');
+  b.replaceChildren(...(msg ? [el('span', {}, msg), el('button', { type: 'button', class: 'bclose', title: 'Dismiss', 'aria-label': 'Dismiss', onclick: () => banner('') }, '×')] : []));
 }
+const clearBanner = (key) => { if (key && bannerKey === key) banner(''); };
 
 // ---------- tree ----------
 function makeNode(name, path) {
@@ -74,7 +79,8 @@ function makeNode(name, path) {
         const children = await api('/api/children?path=' + encodeURIComponent(path));
         for (const c of children.filter((c) => c.isDirectory)) kids.append(makeNode(c.name, c.path));
         loaded = true;
-      } catch (e) { banner(e.message); tw.textContent = '▸'; return; }
+        clearBanner('list:' + path);
+      } catch (e) { banner(e.message, false, 'list:' + path); tw.textContent = '▸'; return; }
     }
     kids.hidden = !open;
     tw.textContent = open ? '▾' : '▸';
@@ -90,8 +96,9 @@ function makeNode(name, path) {
       const old = new Map([...kids.children].map((n) => [n.dataset.path, n]));
       const next = children.map((c) => old.get(c.path) ?? makeNode(c.name, c.path));
       kids.replaceChildren(...next);
+      clearBanner('list:' + path);
       if (deep) await Promise.all(next.filter((n) => n.isLoaded()).map((n) => n.refresh(true)));
-    } catch (e) { banner(e.message); }
+    } catch (e) { banner(e.message, false, 'list:' + path); }
     tw.textContent = kids.hidden ? '▸' : '▾';
     if (shown === '…') tw.textContent = '…';
   }
@@ -142,6 +149,7 @@ async function selectPath(path) {
   panel.replaceChildren(el('p', { class: 'muted' }, 'Loading…'));
   try {
     state.acl = await api('/api/acl?path=' + encodeURIComponent(path));
+    clearBanner('acl:' + path);
   } catch (e) { panel.replaceChildren(el('p', { class: 'err' }, e.message)); return; }
   state.names = {};
   renderAcl();
@@ -155,8 +163,9 @@ async function loadNames() {
     const r = await api('/api/names', { method: 'POST', body: { sids } });
     state.names = r.names || {};
     renderAcl();
-    if (r.error) banner('Some names could not be resolved: ' + r.error, true);
-  } catch (e) { banner('Name lookup unavailable: ' + e.message, true); }
+    if (r.error) banner('Some names could not be resolved: ' + r.error, true, 'names');
+    else clearBanner('names');
+  } catch (e) { banner('Name lookup unavailable: ' + e.message, true, 'names'); }
 }
 
 const mark = (ace, on) =>
