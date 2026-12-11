@@ -14,6 +14,7 @@ button:disabled { opacity:.45; cursor:not-allowed; }
 button.link { border:none; background:none; color:var(--accent); padding:2px 4px; }
 .badge { padding:2px 8px; border-radius:10px; background:#fff4ce; color:var(--warn); font-size:12px; }
 .banner { display:flex; justify-content:space-between; align-items:flex-start; gap:12px; padding:8px 16px; background:#fde7e9; color:#5c0b13; border-bottom:1px solid var(--line); }
+.banner[hidden] { display:none; }
 .banner.info { background:#eff6fc; color:#0b3a60; }
 main { display:grid; grid-template-columns:320px 1fr; height:calc(100vh - 53px); }
 #treepane { display:flex; flex-direction:column; min-height:0; border-right:1px solid var(--line); }
