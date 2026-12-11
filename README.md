@@ -6,6 +6,14 @@ A local web app for browsing a UNC file tree and editing NTFS permissions for Mi
 users and groups, the same way as the EntraCloudAcl PowerShell module: the SID is written straight into the
 DACL, so Windows never has to translate it to a name.
 
+## Screenshots
+Demo data only.
+
+![Manage access](docs/screenshots/01-manage-access.png)
+![Add Entra user/group](docs/screenshots/02-add-entra-user-group.png)
+![Add security ID](docs/screenshots/03-add-security-id.png)
+![Run the commands manually](docs/screenshots/04-run-commands-manually.png)
+
 ## Run (Windows, Entra-joined, signed in as the admin)
 
     dotnet run --project src/EntraAcl.Web
