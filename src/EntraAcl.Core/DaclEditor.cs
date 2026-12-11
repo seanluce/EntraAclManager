@@ -7,7 +7,7 @@ namespace EntraAcl.Core;
 /// <summary>
 /// Pure DACL logic over SDDL strings: parse, add, remove. No file system access and no SID-to-name
 /// translation, so it behaves the same everywhere and never needs Windows to resolve a cloud SID.
-/// Mirrors the EntraCloudAcl PowerShell module's approach (CommonSecurityDescriptor, canonical order).
+/// Uses CommonSecurityDescriptor and keeps the ACEs in canonical order.
 /// </summary>
 public static partial class DaclEditor
 {

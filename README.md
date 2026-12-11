@@ -5,8 +5,7 @@
 > **Disclaimer:** Independent community project. Not affiliated with, endorsed by, or supported by Microsoft or NetApp. Azure NetApp Files is referenced only to describe what the tool works with.
 
 A local web app for browsing a UNC file tree and editing NTFS permissions for Microsoft Entra cloud-only
-users and groups, the same way as the EntraCloudAcl PowerShell module: the SID is written straight into the
-DACL, so Windows never has to translate it to a name.
+users and groups. The SID is written straight into the DACL, so Windows never has to translate it to a name.
 
 ## Screenshots
 Demo data only.
