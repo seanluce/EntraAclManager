@@ -112,8 +112,8 @@ Then set (in `appsettings.json` or as `--Audit:LogAnalytics:Endpoint=...` argume
 Query it with KQL, for example `EntraAclAudit_CL | where TimeGenerated > ago(7d) | project TimeGenerated, WindowsUser, Kind, Path, Added, Removed`. Role assignments can take several minutes to take effect.
 
 ## Status
-Core engine tests need Windows (`dotnet test`; CI runs on windows-latest). Not yet verified on a real
-ANF / Entra Kerberos volume. Graph lookups are untested against a tenant.
+Preview release. The core engine has an automated test suite that runs on Windows in CI (`dotnet test`), and the
+maintainer has tested the app against Azure NetApp Files volumes with Entra Kerberos.
 
 ## Optional logo
 Put `logo.svg` or `logo.png` in the `wwwroot` folder (next to the exe) and it appears in the header. No logo ships with the
