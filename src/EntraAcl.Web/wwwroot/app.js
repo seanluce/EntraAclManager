@@ -556,9 +556,35 @@ async function openAudit() {
 }
 $('auditBtn').addEventListener('click', () => openAudit().catch((e) => banner(e.message)));
 
+// Shown on every launch. Nothing else is usable until it is accepted; the acceptance is written to the audit log.
+function showNotice() {
+  return new Promise((resolve) => {
+    const dlg = $('noticeDlg');
+    dlg.addEventListener('cancel', (e) => e.preventDefault());   // Esc must not skip it
+    const ack = el('input', { type: 'checkbox' });
+    const go = el('button', { class: 'primary', disabled: true, onclick: async () => {
+      go.disabled = true;
+      try { await api('/api/notice', { method: 'POST', body: {} }); } catch { /* the notice still counts; the log write is best effort */ }
+      dlg.close(); resolve();
+    } }, 'Continue');
+    ack.addEventListener('change', () => { go.disabled = !ack.checked; });
+    showDialog(dlg,
+      el('h3', {}, 'Before you continue'),
+      el('p', {}, 'This is an independent community tool. It is not a Microsoft or NetApp product and is not supported by either.'),
+      el('p', {}, 'It changes file and folder permissions as the Windows user who is signed in. A wrong change can lock people out of data or expose it to the wrong people.'),
+      el('p', {}, 'It has not been verified against every Azure NetApp Files configuration. Try changes on a scratch folder first.'),
+      el('p', {}, 'Before each change, the app shows you exactly what will change and saves the current permissions to a backup on this computer. Backups and an audit log are kept in ',
+        el('code', {}, '%LOCALAPPDATA%\\EntraAclManager'), '.'),
+      el('p', {}, el('strong', {}, 'You are responsible for the changes you apply.')),
+      el('label', { class: 'ackrow' }, ack, ' I understand and want to continue'),
+      el('div', { class: 'btns' }, go));
+  });
+}
+
 (async function init() {
   try {
     state.info = await api('/api/info');
+    await showNotice();
     const badge = $('modeBadge');
     if (state.info.graphMode === 'azcli') {
       const lb = $('lookupBadge');

@@ -145,6 +145,15 @@ api.MapGet("/directory/account", async (DirectoryService dir, CancellationToken 
     return new { account, source };
 });
 api.MapGet("/children", (string path, IAclBackend b) => b.Children(path));
+// The person has read and accepted the start-up notice. Recorded like any other change: local audit.log, plus Azure Monitor if configured.
+api.MapPost("/notice", () =>
+{
+    if (demo) return Results.Ok(new { ok = true });
+    var now = DateTime.UtcNow;
+    try { File.AppendAllText(Path.Combine(dataDir, "audit.log"), JsonSerializer.Serialize(new { utc = now, user = Environment.UserName, kind = "notice-acknowledged", added = Array.Empty<string>(), removed = Array.Empty<string>() }) + Environment.NewLine); } catch { /* best effort */ }
+    try { auditSink.Enqueue(JsonSerializer.Serialize(new { TimeGenerated = now, Computer = Environment.MachineName, WindowsUser = Environment.UserName, Kind = "notice-acknowledged", Added = Array.Empty<string>(), Removed = Array.Empty<string>() })); } catch { /* best effort */ }
+    return Results.Ok(new { ok = true });
+});
 api.MapGet("/audit", (IAclBackend b, int? limit) => new { records = b.Audit(limit ?? 200), remote = auditSink.Enabled, pending = auditSink.PendingCount(), error = auditSink.LastError });
 api.MapGet("/acl", (string path, IAclBackend b) => b.GetAcl(path));
 api.MapPost("/change", (ChangeRequest req, IAclBackend b) => b.Change(req, Environment.UserName));

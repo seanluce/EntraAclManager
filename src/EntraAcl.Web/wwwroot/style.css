@@ -90,3 +90,8 @@ button.copybtn.done { color:var(--ok); }
 @keyframes spin { to { transform:rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .spinner { animation-duration:3s; } }
 button.bclose { border:none; background:none; color:inherit; font-size:18px; line-height:1; padding:0 4px; }
+
+dialog.notice { width:min(520px, 92vw); }
+dialog.notice p { margin:8px 0; }
+dialog.notice code { background:var(--chip); padding:0 4px; border-radius:3px; }
+dialog .ackrow { display:flex; align-items:center; gap:8px; margin-top:14px; }
