@@ -2,6 +2,8 @@
 
 *Manage NTFS permissions for Microsoft Entra cloud-only users and groups on Azure NetApp Files SMB volumes.*
 
+> **Disclaimer:** Independent community project. Not affiliated with, endorsed by, or supported by Microsoft or NetApp. Azure NetApp Files is referenced only to describe what the tool works with.
+
 A local web app for browsing a UNC file tree and editing NTFS permissions for Microsoft Entra cloud-only
 users and groups, the same way as the EntraCloudAcl PowerShell module: the SID is written straight into the
 DACL, so Windows never has to translate it to a name.
@@ -116,6 +118,3 @@ ANF / Entra Kerberos volume. Graph lookups are untested against a tenant.
 ## Optional logo
 Put `logo.svg` or `logo.png` in the `wwwroot` folder (next to the exe) and it appears in the header. No logo ships with the
 project and the file is git-ignored; check the owner's brand rules before using a company or product mark.
-
-## Disclaimer
-Independent community project. Not affiliated with, endorsed by, or supported by Microsoft or NetApp. Azure NetApp Files is referenced only to describe what the tool works with.
