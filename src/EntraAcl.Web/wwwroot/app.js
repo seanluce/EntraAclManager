@@ -473,12 +473,11 @@ async function preview(body, closeFirst) {
 async function loadVolumes() {
   const sel = $('volSelect');
   try {
-    const r = await api('/api/volumes' + ($('allVol').checked ? '?all=true' : ''));
-    sel.replaceChildren(el('option', { value: '' }, `Volumes from Azure… (${r.volumes.length}${$('allVol').checked ? '' : ' Entra'})`),
+    const r = await api('/api/volumes');
+    sel.replaceChildren(el('option', { value: '' }, `Volumes from Azure… (${r.volumes.length}${r.filter === 'all' ? '' : ' Entra'})`),
       ...r.volumes.map((v) => el('option', { value: v.unc, title: `${v.name} | ${v.resourceGroup} | ${v.location} | ${v.basis}` }, v.unc + (v.entraKerberos === false ? '  (not Entra)' : ''))));
     sel.title = r.note;
     sel.hidden = false;
-    $('allVolWrap').hidden = r.filter === 'all';
     if (!r.volumes.length) banner(r.note + ' No volumes matched.', true);
   } catch (e) { banner('Could not list Azure volumes: ' + e.message, true); }
 }
@@ -487,7 +486,6 @@ $('volSelect').addEventListener('change', (e) => {
   $('pathInput').value = e.target.value;
   browse(e.target.value).catch((err) => banner(err.message));
 });
-$('allVol').addEventListener('change', loadVolumes);
 
 // ---------- optional local logo ----------
 // Shows wwwroot/logo.svg or wwwroot/logo.png if you place one next to the app. No logo ships with the project.

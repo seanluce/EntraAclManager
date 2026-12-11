@@ -47,7 +47,7 @@ subscriptions with your NetApp accounts. App-registration mode additionally need
 That property exists only in preview API versions (`2026-10-15-preview` checked) and Resource Graph does not return it,
 so the app reads accounts directly from ARM using `Arm:ApiVersion`. If Microsoft retires or renames the preview, the list
 reports it and volumes show as unclassified; use `Arm:Filter` = `tag` (set `Arm:TagName`/`Arm:TagValue`) or `all`.
-The "all SMB" checkbox shows volumes that do not match.
+To list every SMB volume regardless of Entra settings, set `Arm:Filter` to `all`.
 
 ## Optional: audit trail in Azure Monitor Logs
 
