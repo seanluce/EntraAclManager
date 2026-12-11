@@ -13,6 +13,8 @@ DACL, so Windows never has to translate it to a name.
 Or run the published `EntraAclManager.exe`. Open the link printed in the console (it contains a one-time launch token). Connect to shares by FQDN.
 `--demo` starts read-only sample data on any OS (the real engine needs Windows).
 
+**Several copies at once** (for example two users on the same machine): each copy starts at port 5187 and takes the next free port if that one is busy (5188, 5189, …), printing the port it chose. Use the link each copy prints. `--Port=N` forces a specific port and exits with a clear message if it is taken. Each copy keeps its own sign-in cookie, so two copies in one browser don't interfere.
+
 ## How it stays safe
 - Runs as the signed-in user, so it can never do more than File Explorer or icacls could.
 - Listens on 127.0.0.1 only; Host header check; HttpOnly SameSite=Strict session cookie from the launch link;

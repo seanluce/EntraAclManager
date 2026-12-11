@@ -13,7 +13,27 @@ var builder = WebApplication.CreateBuilder(args);
 var demo = builder.Configuration.GetValue<bool>("demo") || builder.Configuration.GetValue<bool>("Demo");
 var noBrowser = builder.Configuration.GetValue<bool>("no-browser");
 var explicitDemo = demo;
-var port = builder.Configuration.GetValue("Port", 5187);
+// Port: an explicit --Port=N is honoured exactly (and fails clearly if busy). Otherwise start at 5187 and take the next
+// free port, so a second copy (for example another user on the same machine) just works.
+static bool PortFree(int p)
+{
+    try { var l = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback, p); l.Start(); l.Stop(); return true; }
+    catch (System.Net.Sockets.SocketException) { return false; }
+}
+const int DefaultPort = 5187;
+var configuredPort = builder.Configuration.GetValue("Port", 0);
+int port;
+if (configuredPort > 0)
+{
+    port = configuredPort;
+    if (!PortFree(port)) { Console.Error.WriteLine($"Port {port} is already in use. Stop the other copy, or leave out --Port to pick a free port automatically."); return 1; }
+}
+else
+{
+    port = Enumerable.Range(DefaultPort, 21).FirstOrDefault(PortFree);
+    if (port == 0) { Console.Error.WriteLine($"No free port between {DefaultPort} and {DefaultPort + 20}. Use --Port=N to choose one."); return 1; }
+    if (port != DefaultPort) Console.WriteLine($"Port {DefaultPort} is in use (another copy is probably running); using {port}.");
+}
 builder.WebHost.UseUrls($"http://127.0.0.1:{port}");   // loopback only, never a network interface
 builder.Services.ConfigureHttpJsonOptions(o => o.SerializerOptions.Converters.Add(new JsonStringEnumConverter()));
 builder.Services.AddSingleton<DirectoryService>();
@@ -51,7 +71,8 @@ if (!demo) auditSink.Start();
 var launchToken = Convert.ToHexString(RandomNumberGenerator.GetBytes(24));
 var sessionToken = Convert.ToHexString(RandomNumberGenerator.GetBytes(32));
 var allowedHosts = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { $"127.0.0.1:{port}", $"localhost:{port}" };
-const string CookieName = "eacl_session";
+// The port is part of the name: browsers share cookies across ports on the same host, so two copies would otherwise overwrite each other's session.
+var CookieName = $"eacl_session_{port}";
 
 app.Use(async (ctx, next) =>
 {
@@ -164,5 +185,6 @@ app.Lifetime.ApplicationStarted.Register(() =>
         try { Process.Start(new ProcessStartInfo(url) { UseShellExecute = true }); } catch { /* user can paste the link */ }
 });
 app.Run();
+return 0;
 
 public sealed record NamesRequest(string[]? Sids);
