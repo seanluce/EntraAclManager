@@ -1,11 +1,12 @@
 # Entra ACL Manager
 
-*Manage NTFS permissions for Microsoft Entra cloud-only users and groups on Azure NetApp Files SMB volumes.*
+*Manage NTFS permissions for Microsoft Entra users and groups (Entra-only or hybrid) on Azure NetApp Files SMB volumes.*
 
 > **Disclaimer:** Independent community project. Not affiliated with, endorsed by, or supported by Microsoft or NetApp. Azure NetApp Files is referenced only to describe what the tool works with.
 
-A local web app for browsing a UNC file tree and editing NTFS permissions for Microsoft Entra cloud-only
-users and groups. The SID is written straight into the DACL, so Windows never has to translate it to a name.
+A local web app for browsing a UNC file tree and editing NTFS permissions on folders and files for Microsoft Entra
+users and groups, whether Entra-only or hybrid. This helps most when Windows can't look an Entra identity up by name, for example when the
+admin's PC has no line of sight to a domain controller. The SID is written straight into the DACL, so Windows never has to translate it to a name.
 
 ## Screenshots
 Demo data only.
